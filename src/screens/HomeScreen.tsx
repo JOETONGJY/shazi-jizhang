@@ -21,10 +21,12 @@ export function HomeScreen({ onEdit, onAdd }: { onEdit: (id: number) => void; on
   // 月份选择弹层：年份切换 + 12 宫格（有记录的月份才可选，未来月份不可选）
   const [pickYear, setPickYear] = useState<string | null>(null); // null=跟随当前选中月份的年份
 
+  const selectedYear = month.slice(0, 4);
+  const currentYear = curMonth.slice(0, 4);
   const recordMonths = useMemo(() => listRecordMonths(), [revision]);
   const pickYears = useMemo(
-    () => Array.from(new Set([...recordMonths.map((m) => m.slice(0, 4)), curMonth.slice(0, 4)])).sort((a, b) => b.localeCompare(a)),
-    [recordMonths],
+    () => Array.from(new Set([...recordMonths.map((m) => m.slice(0, 4)), currentYear, selectedYear])).sort((a, b) => b.localeCompare(a)),
+    [recordMonths, currentYear, selectedYear],
   );
 
   const txs = useMemo(
@@ -55,6 +57,7 @@ export function HomeScreen({ onEdit, onAdd }: { onEdit: (id: number) => void; on
   }
 
   const sums = useMemo(() => monthTotals(txs), [txs]);
+  const [expenseInt, expenseDec = '00'] = fmtMoney(sums.expense).split('.');
   const balance = round2(sums.income - sums.expense);
   const { days } = monthRange(month);
   const isCurrent = month === curMonth;
@@ -96,12 +99,18 @@ export function HomeScreen({ onEdit, onAdd }: { onEdit: (id: number) => void; on
       <ScrollView contentContainerStyle={{ paddingBottom: 176 }}>
         {/* 大数字头部 */}
         <View style={st.hh}>
-          <TouchableOpacity style={st.monRow} onPress={() => setFilterSheet(filterSheet === 'mon' ? null : 'mon')}>
+          <TouchableOpacity
+            style={st.monRow}
+            onPress={() => {
+              setPickYear(null);
+              setFilterSheet(filterSheet === 'mon' ? null : 'mon');
+            }}
+          >
             <Text style={{ fontSize: 12, color: palette.sub }}>{monthLabel(month)} ‹ ›</Text>
           </TouchableOpacity>
           <Text style={[st.hhK, { color: palette.sub }]}>本月支出</Text>
           <Text style={[st.hhBig, { color: palette.text }]}>
-            ¥{fmtMoney(sums.expense).replace(/\.00$/, '')}<Text style={{ fontSize: 20, color: palette.faint, fontWeight: '700' }}>.00</Text>
+            ¥{expenseInt}<Text style={{ fontSize: 20, color: palette.faint, fontWeight: '700' }}>.{expenseDec}</Text>
           </Text>
           <Text style={[st.hhMeta, { color: palette.sub }]}>
             收入 <Text style={{ color: palette.income, fontWeight: '700' }}>¥{fmtMoney(sums.income)}</Text>
@@ -192,7 +201,7 @@ export function HomeScreen({ onEdit, onAdd }: { onEdit: (id: number) => void; on
 
       {/* 月份选择弹层：年→月两级（有记录的月份可选，当前月永远可选，其余置灰） */}
       {filterSheet === 'mon' && (() => {
-        const shownYear = pickYear ?? curMonth.slice(0, 4);
+        const shownYear = pickYear ?? selectedYear;
         const yearIdx = pickYears.indexOf(shownYear);
         return (
           <TouchableOpacity style={st.backdrop} activeOpacity={1} onPress={() => setFilterSheet(null)}>

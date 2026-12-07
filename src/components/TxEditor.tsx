@@ -32,15 +32,16 @@ export function TxEditor({ mode, txId, onClose }: {
   const [keypadOpen, setKeypadOpen] = useState(mode === 'create');
   const [inputMode, setInputMode] = useState<'amount' | 'note'>('amount');
   const [flash, setFlash] = useState('');
-  const [subVersion, setSubVersion] = useState(0);
   const [newName, setNewName] = useState('');
   const [newIcon, setNewIcon] = useState('🏷️');
 
   // 数据（revision 变化时刷新，例如新增自定义分类后）
   const expenseTops = useMemo(() => topCategories('expense'), [revision]);
   const incomeTops = useMemo(() => topCategories('income'), [revision]);
-  const otherCat = useMemo(() => expenseTops.find((c) => c.name === '其他') ?? null, [expenseTops]);
-  const subs = useMemo(() => (otherCat ? subCategories(otherCat.id) : []), [otherCat, subVersion, revision]);
+  const { otherCat, subs } = useMemo(() => {
+    const otherCat = expenseTops.find((c) => c.name === '其他') ?? null;
+    return { otherCat, subs: otherCat ? subCategories(otherCat.id) : [] };
+  }, [expenseTops]);
   const accounts = useMemo(() => listAccounts(false), [revision]);
 
   /** 类目列表：只放5个常用直选；其余收进「更多分类」面板 */
@@ -139,11 +140,11 @@ export function TxEditor({ mode, txId, onClose }: {
     ]);
   }
 
-  const keysRows: Array<Array<{ k: string; label: string; fn?: boolean; w?: number }>> = [
+  const keysRows: ({ k: string; label: string; fn?: boolean } | null)[][] = [
     [{ k: '7', label: '7' }, { k: '8', label: '8' }, { k: '9', label: '9' }, { k: '⌫', label: '⌫', fn: true }],
     [{ k: '4', label: '4' }, { k: '5', label: '5' }, { k: '6', label: '6' }, { k: 'C', label: 'C', fn: true }],
     [{ k: '1', label: '1' }, { k: '2', label: '2' }, { k: '3', label: '3' }, { k: '.', label: '.', fn: true }],
-    [{ k: '0', label: '0' }, { k: 'spacer', label: '' }, { k: '⌫2', label: '⌫', fn: true }],
+    [{ k: '0', label: '0' }, null, null, { k: '⌫', label: '⌫', fn: true }],
   ];
 
   return (
@@ -153,7 +154,7 @@ export function TxEditor({ mode, txId, onClose }: {
         <TouchableOpacity onPress={onClose} hitSlop={10}><Text style={[st.cancel, { color: palette.faint }]}>{mode === 'create' ? '取消' : '‹ 返回'}</Text></TouchableOpacity>
         <View style={st.typeSeg}>
           <TouchableOpacity onPress={() => switchType('expense')}>
-            <Text style={[st.typeTxt, type === 'expense' && { color: palette.text, fontWeight: '700' }]}>支出</Text>
+            <Text style={[st.typeTxt, { color: type === 'expense' ? palette.text : palette.sub, fontWeight: type === 'expense' ? '700' : '400' }]}>支出</Text>
           </TouchableOpacity>
           <TouchableOpacity onPress={() => switchType('income')}>
             <Text style={[st.typeTxt, { color: type === 'income' ? palette.text : palette.sub, fontWeight: type === 'income' ? '700' : '400', marginLeft: 12 }]}>收入</Text>
@@ -247,9 +248,9 @@ export function TxEditor({ mode, txId, onClose }: {
         <View style={[st.keypad, { backgroundColor: palette.bg }]}>
           {keysRows.map((row, ri) => (
             <View key={ri} style={st.krow}>
-              {row.map((k) =>
-                k.k === 'spacer' ? (
-                  <View key="sp" style={st.key} />
+              {row.map((k, column) =>
+                k === null ? (
+                  <View key={`spacer-${column}`} style={st.key} />
                 ) : (
                   <TouchableOpacity key={k.k} style={st.key} onPress={() => press(k.k)}>
                     <Text style={[st.keyTxt, { color: k.fn ? palette.faint : palette.text }]}>{k.label}</Text>
@@ -339,7 +340,7 @@ export function TxEditor({ mode, txId, onClose }: {
             try {
               const parentId = type === 'expense' ? (otherCat?.id ?? null) : null;
               const id = addCategory(name, newIcon, type, parentId);
-              setSubVersion((v) => v + 1);
+              bump();
               setCatId(id);
               setSheet(null);
             } catch {
