@@ -1,19 +1,29 @@
 import React, { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View, Alert } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+import { Ionicons } from '@expo/vector-icons';
 import * as DocumentPicker from 'expo-document-picker';
 import Constants from 'expo-constants';
 import { useApp } from '../state/AppStore';
 import { countTx, countDistinctDays, getMeta, setMeta } from '../db/repo';
-import { THEME_COLORS } from '../theme/themes';
+import { CLASSIC_THEME_NAMES, EDITORIAL_THEME_NAMES, THEME_COLORS } from '../theme/themes';
 import { backupCount, exportCsv, restoreFrom, shareBackup, getBackupDirUri, setBackupDirUri } from '../db/files';
 import * as LegacyFS from 'expo-file-system/legacy';
 import { setDailyReminder } from '../logic/reminder';
 import { dbFile } from '../db/database';
-import type { ThemeName } from '../types';
+import { GlassCard } from '../components/GlassCard';
+import type { SurfaceMode, ThemeName } from '../types';
+
+type IonName = React.ComponentProps<typeof Ionicons>['name'];
+
+const SURFACE_OPTIONS: { key: SurfaceMode; label: string }[] = [
+  { key: 'flow', label: '流动磨砂' },
+  { key: 'static', label: '静谧磨砂' },
+  { key: 'flat', label: '纯色极简' },
+];
 
 export function MineScreen({ onOpen, onCheckUpdate }: { onOpen: (page: 'catManage' | 'accountManage' | 'budget' | 'recurrence') => void; onCheckUpdate: () => Promise<'latest' | 'available'> }) {
-  const { palette, revision, themeName, dark, setThemeName, setDark, bump } = useApp();
+  const { palette, revision, themeName, dark, surface, setThemeName, setDark, setSurface, bump } = useApp();
   const [msg, setMsg] = useState('');
   const txCount = useMemo(() => countTx(), [revision]);
   const days = useMemo(() => countDistinctDays(), [revision]);
@@ -73,65 +83,161 @@ export function MineScreen({ onOpen, onCheckUpdate }: { onOpen: (page: 'catManag
   }
 
   return (
-    <View style={{ flex: 1, backgroundColor: palette.bg }}>
-      <ScrollView contentContainerStyle={{ paddingBottom: 116 }}>
-        <View style={st.pageT}><Text style={{ fontSize: 19, fontWeight: '800', color: palette.text }}>我的</Text></View>
+    <View style={st.root}>
+      <ScrollView contentContainerStyle={st.scrollContent} showsVerticalScrollIndicator={false}>
+        <View style={st.pageT}>
+          <Text style={{ fontSize: 21, fontWeight: '800', color: palette.text }}>我的</Text>
+          <TouchableOpacity onPress={showAbout} hitSlop={10}>
+            <Ionicons name="information-circle-outline" size={20} color={palette.sub} />
+          </TouchableOpacity>
+        </View>
 
-        {palette.fitness ? (
-          <View style={[st.hero, { backgroundColor: palette.card }]}>
-            <Text style={{ fontSize: 16.5, fontWeight: '800', color: '#fff' }}>❄️ 啥子记账</Text>
-            <Text style={{ fontSize: 11.5, color: palette.onGradSub, marginTop: 5 }}>数据保存在这台手机，不联网、不上传</Text>
-            <View style={st.heroNums}>
-              <Num v={String(txCount)} k="已记笔数" />
-              <Num v={String(days)} k="坚持天数" />
-              <Num v={String(backups)} k="份本地备份" />
-            </View>
-          </View>
-        ) : (
+        <TouchableOpacity activeOpacity={0.9} onPress={showAbout}>
           <LinearGradient
             colors={[palette.gradFrom, palette.gradTo]}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
-            style={st.hero}
+            style={[st.hero, { borderColor: palette.glassBorder }]}
           >
             <View style={st.blob1} />
             <View style={st.blob2} />
-            <Text style={{ fontSize: 16.5, fontWeight: '800', color: '#fff' }}>❄️ 啥子记账</Text>
-            <Text style={{ fontSize: 11.5, color: 'rgba(255,255,255,0.9)', marginTop: 5 }}>数据保存在这台手机，不联网、不上传</Text>
+            <Text style={{ fontSize: 17, fontWeight: '800', color: palette.onGrad }}>✦ 啥子记账</Text>
+            <Text style={{ fontSize: 11.5, color: palette.onGradSub, marginTop: 5 }}>数据保存在这台手机，无账号、无广告</Text>
             <View style={st.heroNums}>
-              <Num v={String(txCount)} k="已记笔数" />
-              <Num v={String(days)} k="坚持天数" />
-              <Num v={String(backups)} k="份本地备份" />
+              <Num v={String(txCount)} k="已记笔数" textColor={palette.onGrad} subColor={palette.onGradSub} />
+              <Num v={String(days)} k="坚持天数" textColor={palette.onGrad} subColor={palette.onGradSub} />
+              <Num v={String(backups)} k="份本地备份" textColor={palette.onGrad} subColor={palette.onGradSub} />
             </View>
           </LinearGradient>
-        )}
+        </TouchableOpacity>
 
-        <Group title="外观" palette={palette}>
-          <Row icon="🎨" iconBg="#EDE7F6" label="主题颜色" palette={palette}>
-            <View style={st.dots}>
-              {(Object.keys(THEME_COLORS) as ThemeName[]).map((k) => (
-                <TouchableOpacity key={k} onPress={() => setThemeName(k)} style={[st.dot, { backgroundColor: THEME_COLORS[k].primary, ...(themeName === k ? { shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 4 } : null), borderWidth: themeName === k ? 3 : 0, borderColor: palette.card }]} />
-              ))}
+        {/* 外观与质感 */}
+        <Group title="外观与质感" palette={palette}>
+          {/* 新增：复古纸感三套定制主题 */}
+          <View style={[st.themeBlock, { borderBottomColor: palette.border }]}>
+            <View style={st.themeHeader}>
+              <Text style={{ fontSize: 13, fontWeight: '700', color: palette.text }}>复古纸感主题</Text>
+              <Text style={{ fontSize: 11, color: palette.faint }}>适配日间纸感 / 夜间流光</Text>
             </View>
-          </Row>
-          <Row icon="🌙" iconBg="#F1F5F9" label="深色模式" palette={palette} last>
-            <TouchableOpacity style={[st.switchTrack, { backgroundColor: dark ? palette.primary : '#D1D5DB' }]} onPress={() => setDark(!dark)}>
+            <View style={st.editorialGrid}>
+              {EDITORIAL_THEME_NAMES.map((k: ThemeName) => {
+                const t = THEME_COLORS[k];
+                const active = themeName === k;
+                return (
+                  <TouchableOpacity
+                    key={k}
+                    activeOpacity={0.75}
+                    onPress={() => setThemeName(k)}
+                    style={[
+                      st.editorialCard,
+                      {
+                        backgroundColor: active ? palette.primarySoft : palette.bubble,
+                        borderColor: active ? palette.primary : palette.border,
+                      },
+                    ]}
+                  >
+                    <View style={st.swatchRow}>
+                      {t.swatches.map((hex, idx) => (
+                        <View
+                          key={`${k}-${idx}`}
+                          style={[
+                            st.swatchDot,
+                            { backgroundColor: hex, borderColor: palette.card, marginLeft: idx > 0 ? -5 : 0 },
+                          ]}
+                        />
+                      ))}
+                    </View>
+                    <Text style={{ fontSize: 12.5, fontWeight: '700', color: active ? palette.primary : palette.text, marginTop: 7 }}>
+                      {t.label}
+                    </Text>
+                    <Text style={{ fontSize: 10, color: palette.faint, marginTop: 2 }} numberOfLines={1}>
+                      {t.subtitle}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            {/* 保留原版四色经典配色 */}
+            <Text style={{ fontSize: 11.5, color: palette.faint, marginTop: 12, marginBottom: 8 }}>经典配色</Text>
+            <View style={st.classicRow}>
+              {CLASSIC_THEME_NAMES.map((k: ThemeName) => {
+                const t = THEME_COLORS[k];
+                const active = themeName === k;
+                return (
+                  <TouchableOpacity
+                    key={k}
+                    activeOpacity={0.75}
+                    onPress={() => setThemeName(k)}
+                    style={[
+                      st.classicChip,
+                      {
+                        backgroundColor: active ? palette.primarySoft : palette.bubble,
+                        borderColor: active ? palette.primary : 'transparent',
+                      },
+                    ]}
+                  >
+                    <View style={[st.classicDot, { backgroundColor: t.primary }]} />
+                    <Text style={{ fontSize: 11.5, fontWeight: active ? '700' : '500', color: active ? palette.primary : palette.text }}>
+                      {t.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+
+          <Row icon="moon-outline" label="深色模式" palette={palette}>
+            <TouchableOpacity
+              style={[st.switchTrack, { backgroundColor: dark ? palette.primary : palette.border }]}
+              onPress={() => setDark(!dark)}
+              activeOpacity={0.8}
+            >
               <View style={[st.knob, dark && { alignSelf: 'flex-end' }]} />
             </TouchableOpacity>
           </Row>
+
+          <View style={st.surfaceRow}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
+              <View style={[st.rowIcon, { backgroundColor: palette.bubble }]}>
+                <Ionicons name="sparkles-outline" size={16} color={palette.primary} />
+              </View>
+              <Text style={[st.rowLabel, { color: palette.text }]}>界面材质</Text>
+            </View>
+            <View style={[st.surfaceSeg, { backgroundColor: palette.bubble }]}>
+              {SURFACE_OPTIONS.map((opt) => {
+                const active = surface === opt.key;
+                return (
+                  <TouchableOpacity
+                    key={opt.key}
+                    style={[
+                      st.surfaceOpt,
+                      active && { backgroundColor: palette.primarySoft, borderWidth: 1, borderColor: palette.primary },
+                    ]}
+                    onPress={() => setSurface(opt.key)}
+                    activeOpacity={0.75}
+                  >
+                    <Text style={{ fontSize: 12, fontWeight: active ? '700' : '500', color: active ? palette.primary : palette.sub }}>
+                      {opt.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
         </Group>
 
         <Group title="记账设置" palette={palette}>
-          <Row icon="🏷️" iconBg="#FFF3E0" label="分类管理" palette={palette} onPress={() => onOpen('catManage')} />
-          <Row icon="💳" iconBg="#E3F2FD" label="账户管理" palette={palette} onPress={() => onOpen('accountManage')} />
-          <Row icon="🔁" iconBg="#EDE7F6" label="周期记账" palette={palette} onPress={() => onOpen('recurrence')} />
-          <Row icon="🎯" iconBg="#FFEBEE" label="预算设置" palette={palette} last onPress={() => onOpen('budget')} />
+          <Row icon="pricetags-outline" label="分类管理" palette={palette} onPress={() => onOpen('catManage')} />
+          <Row icon="card-outline" label="账户管理" palette={palette} onPress={() => onOpen('accountManage')} />
+          <Row icon="repeat-outline" label="周期记账" palette={palette} onPress={() => onOpen('recurrence')} />
+          <Row icon="disc-outline" label="预算设置" palette={palette} last onPress={() => onOpen('budget')} />
         </Group>
 
         <Group title="数据" palette={palette}>
-          <Row icon="📤" iconBg="#E0F2F1" label="导出 CSV / Excel" palette={palette} onPress={async () => { const r = await exportCsv(); setMsg(r.msg); }} />
-          <Row icon="📂" iconBg="#FFF8E1" label={backupDirSet ? '自动备份文件夹（已设置）' : '自动备份文件夹（未设置）'} palette={palette} onPress={pickBackupDir} />
-          <Row icon="💾" iconBg="#E8F5E9" label="备份与恢复" palette={palette} last onPress={() => {
+          <Row icon="share-outline" label="导出 CSV / Excel" palette={palette} onPress={async () => { const r = await exportCsv(); setMsg(r.msg); }} />
+          <Row icon="folder-open-outline" label={backupDirSet ? '自动备份文件夹（已设置）' : '自动备份文件夹（未设置）'} palette={palette} onPress={pickBackupDir} />
+          <Row icon="cloud-done-outline" label="备份与恢复" palette={palette} last onPress={() => {
             backupAlert({
               onBackup: async () => { const r = await shareBackup(); setMsg(r.msg); },
               onRestore: doRestore,
@@ -140,13 +246,17 @@ export function MineScreen({ onOpen, onCheckUpdate }: { onOpen: (page: 'catManag
         </Group>
 
         <Group title="通用" palette={palette}>
-          <Row icon="⏰" iconBg="#FFF3E0" label="每晚记账提醒（21:00）" palette={palette}>
-            <TouchableOpacity style={[st.switchTrack, { backgroundColor: reminderOn ? palette.primary : '#D1D5DB' }]} onPress={() => toggleReminder(!reminderOn)}>
+          <Row icon="notifications-outline" label="每晚记账提醒（21:00）" palette={palette}>
+            <TouchableOpacity
+              style={[st.switchTrack, { backgroundColor: reminderOn ? palette.primary : palette.border }]}
+              onPress={() => toggleReminder(!reminderOn)}
+              activeOpacity={0.8}
+            >
               <View style={[st.knob, reminderOn && { alignSelf: 'flex-end' }]} />
             </TouchableOpacity>
           </Row>
-          <Row icon="🔒" iconBg="#F1F5F9" label="应用锁" palette={palette} p1 />
-          <Row icon="⬆️" iconBg="#E8F5E9" label="检查更新" palette={palette} last onPress={async () => {
+          <Row icon="lock-closed-outline" label="应用锁" palette={palette} p1 />
+          <Row icon="arrow-up-circle-outline" label="检查更新" palette={palette} last onPress={async () => {
             setMsg('正在检查更新…');
             const r = await onCheckUpdate();
             setMsg(r === 'available' ? '发现新版本，请在弹窗中更新' : '当前已是最新版本');
@@ -154,12 +264,12 @@ export function MineScreen({ onOpen, onCheckUpdate }: { onOpen: (page: 'catManag
         </Group>
 
         <View style={st.trust}>
-          <Text style={[st.trustChip, { backgroundColor: palette.primarySoft, color: palette.primary }]}>🔒 本地存储</Text>
-          <Text style={[st.trustChip, { backgroundColor: palette.primarySoft, color: palette.primary }]}>🚫 无广告</Text>
-          <Text style={[st.trustChip, { backgroundColor: palette.primarySoft, color: palette.primary }]}>♻️ 数据可导出</Text>
+          <Text style={[st.trustChip, { backgroundColor: palette.primarySoft, color: palette.primary }]}>本地存储</Text>
+          <Text style={[st.trustChip, { backgroundColor: palette.primarySoft, color: palette.primary }]}>无广告</Text>
+          <Text style={[st.trustChip, { backgroundColor: palette.primarySoft, color: palette.primary }]}>数据可导出</Text>
         </View>
-        {msg !== '' ? <Text style={{ textAlign: 'center', fontSize: 11.5, color: palette.primary, marginTop: 8, paddingHorizontal: 20 }}>{msg}</Text> : null}
-        <View style={{ height: 24 }} />
+        {msg !== '' ? <Text style={{ textAlign: 'center', fontSize: 11.5, color: palette.primary, marginTop: 10, paddingHorizontal: 20 }}>{msg}</Text> : null}
+        <View style={{ height: 16 }} />
       </ScrollView>
     </View>
   );
@@ -178,26 +288,26 @@ function backupAlert({ onBackup, onRestore }: { onBackup: () => void; onRestore:
   ]);
 }
 
-function Num({ v, k }: { v: string; k: string }) {
+function Num({ v, k, textColor, subColor }: { v: string; k: string; textColor: string; subColor: string }) {
   return (
     <View>
-      <Text style={{ fontSize: 17, fontWeight: '800', color: '#fff' }}>{v}</Text>
-      <Text style={{ fontSize: 10.5, color: 'rgba(255,255,255,0.85)', marginTop: 2 }}>{k}</Text>
+      <Text style={{ fontSize: 18, fontWeight: '800', color: textColor, fontVariant: ['tabular-nums'] }}>{v}</Text>
+      <Text style={{ fontSize: 10.5, color: subColor, marginTop: 2 }}>{k}</Text>
     </View>
   );
 }
 
 function Group({ title, children, palette }: { title: string; children: React.ReactNode; palette: ReturnType<typeof useApp>['palette'] }) {
   return (
-    <View style={[st.group, { backgroundColor: palette.card }]}>
-      <Text style={{ fontSize: 11, color: palette.faint, paddingHorizontal: 14, paddingTop: 10, paddingBottom: 2 }}>{title}</Text>
+    <GlassCard radius={22} style={st.group}>
+      <Text style={{ fontSize: 11, fontWeight: '600', color: palette.faint, paddingHorizontal: 14, paddingTop: 12, paddingBottom: 4 }}>{title}</Text>
       {children}
-    </View>
+    </GlassCard>
   );
 }
 
-function Row({ icon, iconBg, label, palette, p1, last, onPress, children }: {
-  icon: string; iconBg: string; label: string;
+function Row({ icon, label, palette, p1, last, onPress, children }: {
+  icon: IonName; label: string;
   palette: ReturnType<typeof useApp>['palette'];
   p1?: boolean; last?: boolean;
   onPress?: () => void;
@@ -205,34 +315,56 @@ function Row({ icon, iconBg, label, palette, p1, last, onPress, children }: {
 }) {
   const body = (
     <>
-      <View style={[st.rowIcon, { backgroundColor: iconBg }]}><Text style={{ fontSize: 15 }}>{icon}</Text></View>
+      <View style={[st.rowIcon, { backgroundColor: palette.bubble }]}>
+        <Ionicons name={icon} size={16} color={palette.primary} />
+      </View>
       <Text style={[st.rowLabel, { color: palette.text }]}>{label}</Text>
       {p1 && <View style={[st.p1tag, { borderColor: palette.warn }]}><Text style={{ fontSize: 9.5, color: palette.warn }}>P1</Text></View>}
-      {children ?? <Text style={{ color: palette.faint, fontSize: 15 }}>{onPress ? '›' : ''}</Text>}
+      {children ?? (onPress ? <Ionicons name="chevron-forward" size={16} color={palette.faint} /> : null)}
     </>
   );
   if (onPress || p1) {
-    return <TouchableOpacity style={[st.row, !last && st.rowBorder]} onPress={p1 ? undefined : onPress} disabled={p1}>{body}</TouchableOpacity>;
+    return (
+      <TouchableOpacity
+        style={[st.row, !last && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: palette.border }]}
+        onPress={p1 ? undefined : onPress}
+        disabled={p1}
+        activeOpacity={0.65}
+      >
+        {body}
+      </TouchableOpacity>
+    );
   }
-  return <View style={[st.row, !last && st.rowBorder]}>{body}</View>;
+  return <View style={[st.row, !last && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: palette.border }]}>{body}</View>;
 }
 
 const st = StyleSheet.create({
-  pageT: { paddingHorizontal: 18, paddingTop: 48, paddingBottom: 6 },
-  hero: { marginHorizontal: 14, borderRadius: 24, padding: 18, overflow: 'hidden', elevation: 8 },
+  root: { flex: 1, backgroundColor: 'transparent' },
+  scrollContent: { paddingBottom: 24 },
+  pageT: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingTop: 50, paddingBottom: 10 },
+  hero: { marginHorizontal: 18, borderRadius: 26, padding: 18, overflow: 'hidden', borderWidth: 1 },
   blob1: { position: 'absolute', right: -34, top: -44, width: 150, height: 150, borderRadius: 75, backgroundColor: 'rgba(255,255,255,0.12)' },
   blob2: { position: 'absolute', left: -26, bottom: -56, width: 130, height: 130, borderRadius: 65, backgroundColor: 'rgba(255,255,255,0.08)' },
-  heroNums: { flexDirection: 'row', gap: 28, marginTop: 12 },
-  group: { borderRadius: 18, marginHorizontal: 14, marginTop: 12, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(128,140,160,0.12)', elevation: 2 },
+  heroNums: { flexDirection: 'row', gap: 28, marginTop: 14 },
+  group: { marginHorizontal: 18, marginTop: 14 },
+  themeBlock: { paddingHorizontal: 14, paddingTop: 6, paddingBottom: 12, borderBottomWidth: StyleSheet.hairlineWidth },
+  themeHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
+  editorialGrid: { flexDirection: 'row', gap: 8 },
+  editorialCard: { flex: 1, borderRadius: 16, padding: 10, borderWidth: 1.5 },
+  swatchRow: { flexDirection: 'row', alignItems: 'center' },
+  swatchDot: { width: 18, height: 18, borderRadius: 9, borderWidth: 1.5 },
+  classicRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  classicChip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, borderWidth: 1.2 },
+  classicDot: { width: 10, height: 10, borderRadius: 5 },
   row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 11 },
-  rowBorder: { borderBottomWidth: 1, borderBottomColor: 'rgba(0,0,0,0.05)' },
-  rowIcon: { width: 30, height: 30, borderRadius: 9, alignItems: 'center', justifyContent: 'center', marginRight: 11 },
-  rowLabel: { flex: 1, fontSize: 13.5 },
-  p1tag: { borderWidth: 1, borderRadius: 6, paddingHorizontal: 5, paddingVertical: 1, marginRight: 4 },
-  dots: { flexDirection: 'row', gap: 9 },
-  dot: { width: 20, height: 20, borderRadius: 10 },
-  switchTrack: { width: 40, height: 22, borderRadius: 12, padding: 2 },
-  knob: { width: 18, height: 18, borderRadius: 9, backgroundColor: '#fff' },
-  trust: { flexDirection: 'row', justifyContent: 'center', gap: 8, marginTop: 14 },
-  trustChip: { fontSize: 10, borderRadius: 8, paddingHorizontal: 9, paddingVertical: 4, overflow: 'hidden' },
+  rowIcon: { width: 32, height: 32, borderRadius: 11, alignItems: 'center', justifyContent: 'center', marginRight: 11 },
+  rowLabel: { flex: 1, fontSize: 13.5, fontWeight: '500' },
+  p1tag: { borderWidth: 1, borderRadius: 6, paddingHorizontal: 5, paddingVertical: 1, marginRight: 6 },
+  switchTrack: { width: 42, height: 24, borderRadius: 12, padding: 2, justifyContent: 'center' },
+  knob: { width: 20, height: 20, borderRadius: 10, backgroundColor: '#FFFFFF' },
+  surfaceRow: { paddingHorizontal: 14, paddingTop: 11, paddingBottom: 14 },
+  surfaceSeg: { flexDirection: 'row', borderRadius: 14, padding: 3, gap: 4 },
+  surfaceOpt: { flex: 1, alignItems: 'center', paddingVertical: 7, borderRadius: 11 },
+  trust: { flexDirection: 'row', justifyContent: 'center', gap: 8, marginTop: 16 },
+  trustChip: { fontSize: 10.5, fontWeight: '600', borderRadius: 999, paddingHorizontal: 11, paddingVertical: 4, overflow: 'hidden' },
 });

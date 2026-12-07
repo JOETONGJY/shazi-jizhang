@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AppState, Animated, Alert, BackHandler, LogBox, StatusBar, StyleSheet, Text, useColorScheme, View } from 'react-native';
+import { AppState, Animated, Alert, BackHandler, LogBox, StatusBar, StyleSheet, useColorScheme, View } from 'react-native';
 import Constants from 'expo-constants';
 import { AppProvider, useApp } from './src/state/AppStore';
+import { AmbientBackdrop } from './src/components/AmbientBackdrop';
 import { TabBar, type TabKey } from './src/components/TabBar';
 import { HomeScreen } from './src/screens/HomeScreen';
 import { StatsScreen } from './src/screens/StatsScreen';
@@ -12,8 +13,7 @@ import { AccountManage } from './src/screens/AccountManage';
 import { RecurrenceScreen } from './src/screens/RecurrenceScreen';
 import { BudgetScreen } from './src/screens/BudgetScreen';
 import { autoBackup } from './src/db/files';
-import { generateDueRecurrences, getMeta, setMeta, countTx } from './src/db/repo';
-import { todayStr } from './src/logic/dates';
+import { getMeta, setMeta, countTx } from './src/db/repo';
 import { checkForUpdate, type UpdateInfo } from './src/logic/updater';
 import { UpdateModal } from './src/components/UpdateModal';
 
@@ -26,8 +26,20 @@ type Overlay =
   | { kind: 'budget' }
   | { kind: 'recurrence' };
 
-/** 开屏：三月七头像 + 名称，淡入 + 弹性缩放（跟随明暗） */
-function Splash({ dark, saved }: { dark: boolean; saved?: boolean }) {
+/** 开屏：三月七头像 + 名称，淡入 + 弹性缩放（跟随当前主题与明暗） */
+function Splash({
+  dark,
+  saved,
+  bgColor,
+  titleColor,
+  subColor,
+}: {
+  dark: boolean;
+  saved?: boolean;
+  bgColor?: string;
+  titleColor?: string;
+  subColor?: string;
+}) {
   const fade = useRef(new Animated.Value(0)).current;
   const scale = useRef(new Animated.Value(0.82)).current;
   useEffect(() => {
@@ -36,9 +48,9 @@ function Splash({ dark, saved }: { dark: boolean; saved?: boolean }) {
       Animated.spring(scale, { toValue: 1, friction: 5, useNativeDriver: true }),
     ]).start();
   }, []);
-  const bg = dark ? '#0B1220' : '#FFFFFF';
-  const title = dark ? '#F3F4F6' : '#1F2937';
-  const sub = dark ? '#64748B' : '#9AA3AF';
+  const bg = bgColor ?? (dark ? '#0B1220' : '#FFFFFF');
+  const title = titleColor ?? (dark ? '#F3F4F6' : '#1F2937');
+  const sub = subColor ?? (dark ? '#64748B' : '#9AA3AF');
   return (
     <View style={[st.splash, { backgroundColor: bg }]}>
       <Animated.Image
@@ -154,18 +166,35 @@ function Shell() {
 
   return (
     <View style={[st.root, { backgroundColor: palette.bg }]}>
-      <StatusBar barStyle={dark ? 'light-content' : 'dark-content'} />
-      <View style={{ flex: 1 }}>
-        {tab === 'home' && <HomeScreen onEdit={(id) => setOverlay({ kind: 'edit', id })} onAdd={() => setOverlay({ kind: 'record' })} />}
-        {tab === 'stats' && <StatsScreen />}
-        {tab === 'mine' && <MineScreen onOpen={(p) => setOverlay({ kind: p })} onCheckUpdate={() => doCheckUpdate(true)} />}
+      <StatusBar barStyle={dark ? 'light-content' : 'dark-content'} translucent backgroundColor="transparent" />
+
+      {/* 底层流动光场（同时作为 Android 12+ BlurView 采样目标） */}
+      <AmbientBackdrop />
+
+      {/* 主界面与贴底磨砂底栏：二级页打开时隐藏但不卸载，保留筛选与月份状态 */}
+      <View
+        style={[st.mainWrap, { opacity: overlay === null ? 1 : 0 }]}
+        pointerEvents={overlay === null ? 'auto' : 'none'}
+      >
+        <View style={{ flex: 1 }}>
+          {tab === 'home' && <HomeScreen onEdit={(id) => setOverlay({ kind: 'edit', id })} onAdd={() => setOverlay({ kind: 'record' })} />}
+          {tab === 'stats' && <StatsScreen />}
+          {tab === 'mine' && <MineScreen onOpen={(p) => setOverlay({ kind: p })} onCheckUpdate={() => doCheckUpdate(true)} />}
+        </View>
+        <TabBar active={tab} onTab={setTab} onAdd={() => setOverlay({ kind: 'record' })} />
       </View>
-      {overlay === null && (
-        <TabBar active={tab} onTab={setTab} />
-      )}
 
       {overlay !== null && (
-        <View style={[StyleSheet.absoluteFill, { backgroundColor: palette.bg, zIndex: 100, elevation: 24 }]}>
+        <View
+          style={[
+            StyleSheet.absoluteFill,
+            {
+              backgroundColor: overlay.kind === 'record' || overlay.kind === 'edit' ? 'transparent' : palette.bg,
+              zIndex: 100,
+              elevation: 24,
+            },
+          ]}
+        >
           {overlay.kind === 'record' && <TxEditor mode="create" onClose={() => setOverlay(null)} />}
           {overlay.kind === 'edit' && <TxEditor mode="edit" txId={overlay.id} onClose={() => setOverlay(null)} />}
           {overlay.kind === 'catManage' && <CategoryManage onClose={() => setOverlay(null)} />}
@@ -183,7 +212,13 @@ function Shell() {
       {/* 开屏层：盖住一切直到动画结束 */}
       {!splashGone && (
         <Animated.View style={[StyleSheet.absoluteFill, { zIndex: 200, elevation: 30, opacity: splashOpacity }]}>
-          <Splash dark={dark} saved />
+          <Splash
+            dark={dark}
+            saved
+            bgColor={palette.bg}
+            titleColor={palette.text}
+            subColor={palette.faint}
+          />
         </Animated.View>
       )}
     </View>
@@ -201,5 +236,6 @@ export default function App() {
 
 const st = StyleSheet.create({
   root: { flex: 1 },
+  mainWrap: { flex: 1 },
   splash: { flex: 1, alignItems: 'center', justifyContent: 'center' },
 });

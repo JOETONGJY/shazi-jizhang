@@ -1,7 +1,6 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, G } from 'react-native-svg';
-import { useApp } from '../state/AppStore';
 
 export interface Slice {
   value: number;
@@ -9,7 +8,7 @@ export interface Slice {
   label: string;
 }
 
-/** 环形图：外圈分片 + 中心文字 */
+/** 环形图：外圈分片 + 中心文字（大金额自适应缩号防溢出） */
 export function DonutChart({ slices, centerLabel, centerValue, centerLabelColor, centerValueColor, size = 168, stroke = 26 }: {
   slices: Slice[];
   centerLabel: string;
@@ -23,6 +22,7 @@ export function DonutChart({ slices, centerLabel, centerValue, centerLabelColor,
   const c = 2 * Math.PI * r;
   const total = slices.reduce((s, x) => s + x.value, 0);
   let acc = 0;
+  const innerBox = size - stroke * 2 - 14;
 
   return (
     <View style={{ width: size, height: size }}>
@@ -54,8 +54,19 @@ export function DonutChart({ slices, centerLabel, centerValue, centerLabelColor,
         </G>
       </Svg>
       <View style={st.center} pointerEvents="none">
-        <Text style={[st.centerLabel, { color: centerLabelColor ?? '#8A93A0' }]}>{centerLabel}</Text>
-        <Text style={[st.centerValue, { color: centerValueColor ?? '#1F2937' }]}>{centerValue}</Text>
+        <View style={{ width: innerBox, alignItems: 'center' }}>
+          <Text style={[st.centerLabel, { color: centerLabelColor ?? '#8A93A0' }]} numberOfLines={1}>
+            {centerLabel}
+          </Text>
+          <Text
+            style={[st.centerValue, { color: centerValueColor ?? '#1F2937' }]}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.6}
+          >
+            {centerValue}
+          </Text>
+        </View>
       </View>
     </View>
   );
@@ -64,5 +75,5 @@ export function DonutChart({ slices, centerLabel, centerValue, centerLabelColor,
 const st = StyleSheet.create({
   center: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
   centerLabel: { fontSize: 11, color: '#8A93A0' },
-  centerValue: { fontSize: 21, fontWeight: '800', color: '#1F2937', marginTop: 2 },
+  centerValue: { fontSize: 19, fontWeight: '800', color: '#1F2937', marginTop: 2, fontVariant: ['tabular-nums'] },
 });

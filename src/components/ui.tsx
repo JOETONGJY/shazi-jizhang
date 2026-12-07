@@ -2,6 +2,7 @@ import React from 'react';
 import { Modal, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useApp } from '../state/AppStore';
 import type { Palette } from '../theme/themes';
+import { CategoryBadge } from './CategoryIcon';
 
 /* 分类图标气泡底色：按 emoji 码点求和轮换，保证同图标同色 */
 const PASTELS = ['#FFF1E0', '#E0EDFF', '#FDE4F0', '#DFF3F0', '#ECE4FA', '#E2F6E8', '#FFE9E9', '#EEF3F9'];
@@ -21,12 +22,7 @@ export function bgForIconDark(icon: string): string {
 }
 
 export function IconBubble({ icon, size = 38, fontSize = 19 }: { icon: string; size?: number; fontSize?: number }) {
-  const { dark } = useApp();
-  return (
-    <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: dark ? bgForIconDark(icon) : bgForIcon(icon), alignItems: 'center', justifyContent: 'center' }}>
-      <Text style={{ fontSize }}>{icon}</Text>
-    </View>
-  );
+  return <CategoryBadge icon={icon} size={size} iconSize={Math.max(15, fontSize - 2)} />;
 }
 
 /** 统一卡片风格：圆角20 + 描边 + 阴影 */
@@ -60,8 +56,8 @@ export function SheetModal({
   const { palette } = useApp();
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <TouchableOpacity style={st.backdrop} activeOpacity={1} onPress={onClose} />
-      <View style={[st.sheetBox, { backgroundColor: palette.card }]}>
+      <TouchableOpacity style={[st.backdrop, { backgroundColor: palette.dim }]} activeOpacity={1} onPress={onClose} />
+      <View style={[st.sheetBox, { backgroundColor: palette.card, borderColor: palette.glassBorder, borderWidth: 1 }]}>
         <View style={[st.handle, { backgroundColor: palette.border }]} />
         <View style={st.sheetHead}>
           <Text style={[st.sheetTitle, { color: palette.text }]}>{title}</Text>

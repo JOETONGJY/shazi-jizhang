@@ -1,11 +1,12 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import type { View } from 'react-native';
 import { initDb } from '../db/database';
 import { getMeta, setMeta, generateDueRecurrences } from '../db/repo';
 import { todayStr } from '../logic/dates';
-import { makePalette, type Palette } from '../theme/themes';
-import type { ThemeName } from '../types';
+import { ALL_THEME_NAMES, makePalette, type Palette } from '../theme/themes';
+import type { SurfaceMode, ThemeName } from '../types';
 
-const THEME_NAMES: ThemeName[] = ['green', 'blue', 'purple', 'orange'];
+const SURFACE_MODES: SurfaceMode[] = ['flow', 'static', 'flat'];
 
 interface AppCtx {
   ready: boolean;
@@ -14,9 +15,14 @@ interface AppCtx {
   bump: () => void;
   themeName: ThemeName;
   dark: boolean;
+  surface: SurfaceMode;
   palette: Palette;
+  blurTargetRef: React.RefObject<View | null>;
+  blurTargetReady: boolean;
+  markBlurTargetReady: () => void;
   setThemeName: (t: ThemeName) => void;
   setDark: (d: boolean) => void;
+  setSurface: (s: SurfaceMode) => void;
 }
 
 const Ctx = createContext<AppCtx | null>(null);
@@ -26,6 +32,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [revision, setRevision] = useState(0);
   const [themeName, setThemeNameState] = useState<ThemeName>('green');
   const [dark, setDarkState] = useState(false);
+  const [surface, setSurfaceState] = useState<SurfaceMode>('flow');
+  const [blurTargetReady, setBlurTargetReady] = useState(false);
+  const blurTargetRef = useRef<View | null>(null);
 
   useEffect(() => {
     initDb();
@@ -35,8 +44,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       // 补记失败不阻塞启动
     }
     const t = getMeta('theme', 'green') as ThemeName;
-    setThemeNameState(THEME_NAMES.includes(t) ? t : 'green');
+    setThemeNameState(ALL_THEME_NAMES.includes(t) ? t : 'green');
     setDarkState(getMeta('dark', '0') === '1');
+    const s = getMeta('surface', 'flow') as SurfaceMode;
+    setSurfaceState(SURFACE_MODES.includes(s) ? s : 'flow');
     setReady(true);
   }, []);
 
@@ -50,13 +61,32 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setMeta('dark', d ? '1' : '0');
   }, []);
 
+  const setSurface = useCallback((s: SurfaceMode) => {
+    setSurfaceState(s);
+    setMeta('surface', s);
+  }, []);
+
+  const markBlurTargetReady = useCallback(() => {
+    setBlurTargetReady(true);
+  }, []);
+
   const bump = useCallback(() => setRevision((r) => r + 1), []);
 
   const palette = useMemo(() => makePalette(themeName, dark), [themeName, dark]);
 
   const value = useMemo(
-    () => ({ ready, revision, bump, themeName, dark, palette, setThemeName, setDark }),
-    [ready, revision, bump, themeName, dark, palette, setThemeName, setDark],
+    () => ({
+      ready, revision, bump,
+      themeName, dark, surface, palette,
+      blurTargetRef, blurTargetReady, markBlurTargetReady,
+      setThemeName, setDark, setSurface,
+    }),
+    [
+      ready, revision, bump,
+      themeName, dark, surface, palette,
+      blurTargetReady, markBlurTargetReady,
+      setThemeName, setDark, setSurface,
+    ],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

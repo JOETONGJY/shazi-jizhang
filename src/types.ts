@@ -39,7 +39,9 @@ export interface TxWithNames extends Tx {
   accountName: string;
 }
 
-export type ThemeName = 'green' | 'blue' | 'purple' | 'orange';
+export type ThemeName = 'green' | 'blue' | 'purple' | 'orange' | 'crimson' | 'meadow' | 'gilded';
+
+export type SurfaceMode = 'flow' | 'static' | 'flat';
 
 export interface NewTx {
   type: TxType;
