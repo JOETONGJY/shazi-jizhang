@@ -144,7 +144,7 @@ export function TxEditor({ mode, txId, onClose }: {
     ]);
   }
 
-  const keysRows: Array<Array<{ k: string; label: string; fn?: boolean; wide?: boolean }>> = [
+  const keysRows: { k: string; label: string; fn?: boolean; wide?: boolean }[][] = [
     [{ k: '7', label: '7' }, { k: '8', label: '8' }, { k: '9', label: '9' }, { k: '⌫', label: '⌫', fn: true }],
     [{ k: '4', label: '4' }, { k: '5', label: '5' }, { k: '6', label: '6' }, { k: 'C', label: 'C', fn: true }],
     [{ k: '1', label: '1' }, { k: '2', label: '2' }, { k: '3', label: '3' }, { k: '.', label: '.', fn: true }],

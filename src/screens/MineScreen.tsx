@@ -16,7 +16,7 @@ import type { SurfaceMode, ThemeName } from '../types';
 
 type IonName = React.ComponentProps<typeof Ionicons>['name'];
 
-const SURFACE_OPTIONS: Array<{ key: SurfaceMode; label: string }> = [
+const SURFACE_OPTIONS: { key: SurfaceMode; label: string }[] = [
   { key: 'flow', label: '流动磨砂' },
   { key: 'static', label: '静谧磨砂' },
   { key: 'flat', label: '纯色极简' },

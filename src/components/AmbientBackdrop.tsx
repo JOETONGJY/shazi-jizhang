@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Animated, Dimensions, Easing, StyleSheet, View } from 'react-native';
 import { BlurTargetView } from 'expo-blur';
 import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
@@ -32,15 +32,38 @@ function GlowOrb({ id, size, color, opacity }: { id: string; size: number; color
 export function AmbientBackdrop() {
   const { palette, dark, surface, blurTargetRef, markBlurTargetReady } = useApp();
 
-  const orb1 = useRef(new Animated.Value(0)).current;
-  const orb2 = useRef(new Animated.Value(0)).current;
-  const orb3 = useRef(new Animated.Value(0)).current;
+  const [orbs] = useState(() => {
+    const orb1 = new Animated.Value(0);
+    const orb2 = new Animated.Value(0);
+    const orb3 = new Animated.Value(0);
+    return {
+      orb1,
+      orb2,
+      orb3,
+      transform1: [
+        { translateX: orb1.interpolate({ inputRange: [0, 1], outputRange: [0, 34] }) },
+        { translateY: orb1.interpolate({ inputRange: [0, 1], outputRange: [0, 26] }) },
+        { scale: orb1.interpolate({ inputRange: [0, 1], outputRange: [1, 1.1] }) },
+      ],
+      transform2: [
+        { translateX: orb2.interpolate({ inputRange: [0, 1], outputRange: [0, -32] }) },
+        { translateY: orb2.interpolate({ inputRange: [0, 1], outputRange: [0, -24] }) },
+        { scale: orb2.interpolate({ inputRange: [0, 1], outputRange: [1, 1.12] }) },
+      ],
+      transform3: [
+        { translateX: orb3.interpolate({ inputRange: [0, 1], outputRange: [0, 24] }) },
+        { translateY: orb3.interpolate({ inputRange: [0, 1], outputRange: [0, -28] }) },
+        { scale: orb3.interpolate({ inputRange: [0, 1], outputRange: [1, 1.08] }) },
+      ],
+    };
+  });
 
   useEffect(() => {
     markBlurTargetReady();
   }, [markBlurTargetReady]);
 
   useEffect(() => {
+    const { orb1, orb2, orb3 } = orbs;
     if (surface !== 'flow') {
       orb1.stopAnimation();
       orb2.stopAnimation();
@@ -80,7 +103,7 @@ export function AmbientBackdrop() {
       l2.stop();
       l3.stop();
     };
-  }, [surface, orb1, orb2, orb3]);
+  }, [surface, orbs]);
 
   const [c1, c2, c3] = palette.orbColors;
   const op1 = dark ? 0.42 : palette.isEditorial ? 0.28 : 0.22;
@@ -105,11 +128,7 @@ export function AmbientBackdrop() {
               {
                 top: -size1 * 0.34,
                 left: -size1 * 0.26,
-                transform: [
-                  { translateX: orb1.interpolate({ inputRange: [0, 1], outputRange: [0, 34] }) },
-                  { translateY: orb1.interpolate({ inputRange: [0, 1], outputRange: [0, 26] }) },
-                  { scale: orb1.interpolate({ inputRange: [0, 1], outputRange: [1, 1.1] }) },
-                ],
+                transform: orbs.transform1,
               },
             ]}
           >
@@ -122,11 +141,7 @@ export function AmbientBackdrop() {
               {
                 top: SCREEN_H * 0.24,
                 right: -size2 * 0.36,
-                transform: [
-                  { translateX: orb2.interpolate({ inputRange: [0, 1], outputRange: [0, -32] }) },
-                  { translateY: orb2.interpolate({ inputRange: [0, 1], outputRange: [0, -24] }) },
-                  { scale: orb2.interpolate({ inputRange: [0, 1], outputRange: [1, 1.12] }) },
-                ],
+                transform: orbs.transform2,
               },
             ]}
           >
@@ -139,11 +154,7 @@ export function AmbientBackdrop() {
               {
                 bottom: -size3 * 0.28,
                 left: SCREEN_W * 0.04,
-                transform: [
-                  { translateX: orb3.interpolate({ inputRange: [0, 1], outputRange: [0, 24] }) },
-                  { translateY: orb3.interpolate({ inputRange: [0, 1], outputRange: [0, -28] }) },
-                  { scale: orb3.interpolate({ inputRange: [0, 1], outputRange: [1, 1.08] }) },
-                ],
+                transform: orbs.transform3,
               },
             ]}
           >
