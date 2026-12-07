@@ -4,27 +4,42 @@ import type { MonthPoint } from '../logic/stats';
 import { monthLabel } from '../logic/dates';
 import { fmtMoney } from '../logic/stats';
 import { useApp } from '../state/AppStore';
+import { withAlpha } from '../theme/themes';
 
 /** 近N个月收支双柱（View实现，无需图表库） */
 export function TrendChart({ data }: { data: MonthPoint[] }) {
   const { palette } = useApp();
   const max = Math.max(...data.map((d) => Math.max(d.expense, d.income)), 1);
-  const eColor = palette.fitness ? '#FF375F' : '#FCA5A5';
-  const iColor = palette.fitness ? '#30D158' : '#6EE7B7';
+  const eColor = palette.trendExpense;
+  const iColor = palette.trendIncome;
   return (
     <View>
       <View style={[st.chart, { borderBottomColor: palette.border }]}>
-        {data.map((d, i) => (
-          <View key={d.month} style={st.group}>
-            <Bar value={d.expense} max={max} color={eColor} highlight={i === data.length - 1} ring={palette.danger} />
-            <Bar value={d.income} max={max} color={iColor} highlight={i === data.length - 1} />
-          </View>
-        ))}
+        {data.map((d, i) => {
+          const isLatest = i === data.length - 1;
+          return (
+            <View key={d.month} style={st.group}>
+              <Bar value={d.expense} max={max} color={eColor} highlight={isLatest} ring={palette.danger} />
+              <Bar value={d.income} max={max} color={iColor} highlight={isLatest} />
+            </View>
+          );
+        })}
       </View>
       <View style={st.xrow}>
-        {data.map((d) => (
-          <Text key={d.month} style={[st.xlab, { color: palette.faint }]}>{monthLabel(d.month).replace(/年|\d{4}/g, '')}</Text>
-        ))}
+        {data.map((d, i) => {
+          const isLatest = i === data.length - 1;
+          return (
+            <Text
+              key={d.month}
+              style={[
+                st.xlab,
+                { color: isLatest ? palette.primary : palette.faint, fontWeight: isLatest ? '700' : '400' },
+              ]}
+            >
+              {monthLabel(d.month).replace(/年|\d{4}/g, '')}
+            </Text>
+          );
+        })}
       </View>
     </View>
   );
@@ -33,17 +48,18 @@ export function TrendChart({ data }: { data: MonthPoint[] }) {
 function Bar({ value, max, color, highlight, ring }: {
   value: number; max: number; color: string; highlight?: boolean; ring?: string;
 }) {
-  const h = Math.max((value / max) * 100, 2);
+  const h = Math.max((value / max) * 100, 3);
   return (
     <View style={[st.bar, {
       height: `${h}%` as `${number}%`,
       backgroundColor: color,
-      ...(highlight && ring ? { borderWidth: 1.5, borderColor: ring } : null),
+      opacity: highlight ? 1 : 0.72,
+      ...(highlight && ring ? { borderWidth: 1, borderColor: ring } : null),
     }]} />
   );
 }
 
-/** 日历热力图（有账单的日期可点击，右上角带小圆点提示） */
+/** 日历热力图（跟随当前主题色，有账单的日期可点击，右上角带小圆点提示） */
 export function CalendarHeat({ cells, values, today, month, onDayPress, activeDays }: {
   cells: (number | null)[];
   /** day -> expense */
@@ -64,17 +80,26 @@ export function CalendarHeat({ cells, values, today, month, onDayPress, activeDa
       {cells.map((d, i) => {
         if (d === null) return <View key={`b${i}`} style={st.cellWrap} />;
         const v = values.get(d) ?? 0;
-        const alpha = v > 0 ? 0.15 + (v / max) * 0.75 : 0;
+        const intensity = v > 0 ? v / max : 0;
+        const alpha = v > 0 ? 0.16 + intensity * 0.68 : 0;
         const isToday = `${month}-${String(d).padStart(2, '0')}` === today;
         const hasTx = activeDays ? activeDays.has(d) : v > 0;
         const tappable = hasTx && onDayPress !== undefined;
+        const textColor = intensity > 0.58
+          ? palette.onPrimary
+          : isToday
+            ? palette.primary
+            : v > 0
+              ? palette.text
+              : palette.faint;
+        const dotColor = intensity > 0.58 ? palette.onPrimary : palette.primary;
         const content = (
           <View style={[st.cell, {
-            backgroundColor: v > 0 ? `rgba(0,181,120,${alpha.toFixed(2)})` : palette.keyFnBg,
-            ...(isToday ? { borderWidth: 2, borderColor: '#00B578' } : null),
+            backgroundColor: v > 0 ? withAlpha(palette.heatColor, Number(alpha.toFixed(2))) : palette.keyFnBg,
+            ...(isToday ? { borderWidth: 1.5, borderColor: palette.primary } : null),
           }]}>
-            <Text style={[st.cellText, { color: isToday ? '#00A76F' : palette.faint }]}>{d}</Text>
-            {hasTx && <View style={[st.cellDot, { backgroundColor: palette.primary }]} />}
+            <Text style={[st.cellText, { color: textColor, fontWeight: isToday || v > 0 ? '600' : '400' }]}>{d}</Text>
+            {hasTx && <View style={[st.cellDot, { backgroundColor: dotColor }]} />}
           </View>
         );
         return tappable ? (
@@ -88,20 +113,20 @@ export function CalendarHeat({ cells, values, today, month, onDayPress, activeDa
 }
 
 const st = StyleSheet.create({
-  chart: { flexDirection: 'row', alignItems: 'flex-end', gap: 12, height: 120, paddingHorizontal: 4, borderBottomWidth: 1, borderBottomColor: '#E5E7EB' },
-  group: { flex: 1, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center', gap: 3, height: '100%' },
-  bar: { width: 10, borderRadius: 3 },
-  xrow: { flexDirection: 'row', gap: 12, paddingHorizontal: 4, paddingTop: 5 },
-  xlab: { flex: 1, textAlign: 'center', fontSize: 9.5 },
+  chart: { flexDirection: 'row', alignItems: 'flex-end', gap: 12, height: 120, paddingHorizontal: 4, borderBottomWidth: StyleSheet.hairlineWidth },
+  group: { flex: 1, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center', gap: 4, height: '100%' },
+  bar: { width: 10, borderTopLeftRadius: 5, borderTopRightRadius: 5, borderBottomLeftRadius: 2, borderBottomRightRadius: 2 },
+  xrow: { flexDirection: 'row', gap: 12, paddingHorizontal: 4, paddingTop: 6 },
+  xlab: { flex: 1, textAlign: 'center', fontSize: 10 },
   cal: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
-  wd: { width: '13.4%' as unknown as number, textAlign: 'center', fontSize: 9.5, marginBottom: 2 },
+  wd: { width: '13.4%' as unknown as number, textAlign: 'center', fontSize: 10, marginBottom: 3 },
   cellWrap: { width: '13.4%' as unknown as number },
   cell: {
-    width: '100%', aspectRatio: 1.15, borderRadius: 6,
-    alignItems: 'flex-start', justifyContent: 'flex-start', padding: 3,
+    width: '100%', aspectRatio: 1.12, borderRadius: 8,
+    alignItems: 'flex-start', justifyContent: 'flex-start', padding: 4,
   },
-  cellText: { fontSize: 9 },
-  cellDot: { position: 'absolute', top: 3, right: 3, width: 4, height: 4, borderRadius: 2 },
+  cellText: { fontSize: 9.5, fontVariant: ['tabular-nums'] },
+  cellDot: { position: 'absolute', top: 4, right: 4, width: 4, height: 4, borderRadius: 2 },
 });
 
 export { fmtMoney };

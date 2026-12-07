@@ -3,12 +3,16 @@ import {
   Alert, ScrollView, StyleSheet, Text,
   TextInput, TouchableOpacity, Vibration, View,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useApp } from '../state/AppStore';
 import { addCategory, insertTx, updateTx, deleteTx, getTxWithNames, listAccounts, topCategories, subCategories } from '../db/repo';
 import { backspace, fmtAmountInput, parseAmount, pushDigit, pushDot } from '../logic/amount';
 import { todayStr, dayLabel } from '../logic/dates';
 import type { NewTx, TxType } from '../types';
 import { SheetModal } from './ui';
+import { GlassCard } from './GlassCard';
+import { CategoryBadge } from './CategoryIcon';
 
 const CAT_EMOJIS = ['🍚', '🚕', '🛍️', '💊', '🎮', '🧩', '🏠', '📱', '🎁', '🛡️', '📚', '🐾', '✈️', '📷', '🏋️', '🎧'];
 
@@ -140,58 +144,86 @@ export function TxEditor({ mode, txId, onClose }: {
     ]);
   }
 
-  const keysRows: ({ k: string; label: string; fn?: boolean } | null)[][] = [
+  const keysRows: Array<Array<{ k: string; label: string; fn?: boolean; wide?: boolean }>> = [
     [{ k: '7', label: '7' }, { k: '8', label: '8' }, { k: '9', label: '9' }, { k: '⌫', label: '⌫', fn: true }],
     [{ k: '4', label: '4' }, { k: '5', label: '5' }, { k: '6', label: '6' }, { k: 'C', label: 'C', fn: true }],
     [{ k: '1', label: '1' }, { k: '2', label: '2' }, { k: '3', label: '3' }, { k: '.', label: '.', fn: true }],
-    [{ k: '0', label: '0' }, null, null, { k: '⌫', label: '⌫', fn: true }],
+    [
+      { k: '0', label: '0' },
+      mode === 'create'
+        ? { k: 'again', label: '再记', fn: true }
+        : { k: 'done', label: '收起', fn: true },
+      { k: 'save', label: '保存', wide: true },
+    ],
   ];
 
   return (
-    <View style={{ flex: 1, backgroundColor: palette.bg }}>
+    <View style={st.root}>
       {/* 顶栏 */}
-      <View style={[st.topbar, { backgroundColor: palette.bg }]}>
-        <TouchableOpacity onPress={onClose} hitSlop={10}><Text style={[st.cancel, { color: palette.faint }]}>{mode === 'create' ? '取消' : '‹ 返回'}</Text></TouchableOpacity>
-        <View style={st.typeSeg}>
-          <TouchableOpacity onPress={() => switchType('expense')}>
-            <Text style={[st.typeTxt, { color: type === 'expense' ? palette.text : palette.sub, fontWeight: type === 'expense' ? '700' : '400' }]}>支出</Text>
+      <View style={st.topbar}>
+        <TouchableOpacity onPress={onClose} hitSlop={10}>
+          <Text style={[st.cancel, { color: palette.sub }]}>{mode === 'create' ? '取消' : '‹ 返回'}</Text>
+        </TouchableOpacity>
+
+        <GlassCard radius={999} contentStyle={st.typeSeg}>
+          <TouchableOpacity
+            style={[st.typeBtn, type === 'expense' && { backgroundColor: palette.primarySoft }]}
+            onPress={() => switchType('expense')}
+          >
+            <Text style={[st.typeTxt, { color: type === 'expense' ? palette.primary : palette.sub, fontWeight: type === 'expense' ? '700' : '500' }]}>
+              支出
+            </Text>
           </TouchableOpacity>
-          <TouchableOpacity onPress={() => switchType('income')}>
-            <Text style={[st.typeTxt, { color: type === 'income' ? palette.text : palette.sub, fontWeight: type === 'income' ? '700' : '400', marginLeft: 12 }]}>收入</Text>
+          <TouchableOpacity
+            style={[st.typeBtn, type === 'income' && { backgroundColor: palette.primarySoft }]}
+            onPress={() => switchType('income')}
+          >
+            <Text style={[st.typeTxt, { color: type === 'income' ? palette.primary : palette.sub, fontWeight: type === 'income' ? '700' : '500' }]}>
+              收入
+            </Text>
           </TouchableOpacity>
-        </View>
-        <TouchableOpacity onPress={() => doSave(false)} hitSlop={10}><Text style={[st.saveTxt, { color: palette.primary }]}>保存</Text></TouchableOpacity>
+        </GlassCard>
+
+        <TouchableOpacity onPress={() => doSave(false)} hitSlop={10}>
+          <Text style={[st.saveTxt, { color: palette.primary }]}>保存</Text>
+        </TouchableOpacity>
       </View>
 
       {flash !== '' && (
         <Text style={[st.flash, { color: palette.primary }]}>{flash}</Text>
       )}
 
-      {/* 金额：居中极细，唯一焦点 */}
+      {/* 金额：居中唯一焦点 */}
       <TouchableOpacity activeOpacity={mode === 'edit' ? 0.7 : 1} onPress={() => { setKeypadOpen(true); setInputMode('amount'); }}>
-        <Text style={[st.amount, { color: palette.text }]} adjustsFontSizeToFit minimumFontScale={0.6}>
-          <Text style={{ fontSize: 30, color: palette.faint, fontWeight: '300' }}>¥ </Text>{fmtAmountInput(amount)}
+        <Text style={[st.amount, { color: palette.text }]} adjustsFontSizeToFit minimumFontScale={0.6} numberOfLines={1}>
+          <Text style={{ fontSize: 28, color: palette.faint, fontWeight: '300' }}>¥ </Text>{fmtAmountInput(amount)}
         </Text>
       </TouchableOpacity>
 
-      {/* 元信息行：备注/日期/账户（纯文字） */}
+      {/* 元信息胶囊行：备注 / 日期 / 账户 */}
       <View style={st.metaRow}>
-        <TouchableOpacity hitSlop={6} onPress={() => { setInputMode(inputMode === 'note' ? 'amount' : 'note'); setKeypadOpen(false); }}>
-          <Text style={{ color: inputMode === 'note' ? palette.primary : note ? palette.sub : palette.faint, fontWeight: inputMode === 'note' ? '700' : '400' }}>
-            📝 {note || '备注'}
+        <TouchableOpacity
+          style={[st.metaChip, { backgroundColor: inputMode === 'note' ? palette.primarySoft : palette.bubble }]}
+          onPress={() => { setInputMode(inputMode === 'note' ? 'amount' : 'note'); setKeypadOpen(false); }}
+        >
+          <Ionicons name="create-outline" size={13} color={inputMode === 'note' ? palette.primary : palette.sub} />
+          <Text style={{ fontSize: 12, color: inputMode === 'note' ? palette.primary : note ? palette.text : palette.sub, fontWeight: inputMode === 'note' ? '700' : '500', maxWidth: 92 }} numberOfLines={1}>
+            {note || '备注'}
           </Text>
         </TouchableOpacity>
-        <TouchableOpacity hitSlop={6} onPress={() => setSheet('date')}>
-          <Text style={{ color: palette.sub }}>📅 {date === today ? '今天' : date.slice(5)}</Text>
+        <TouchableOpacity style={[st.metaChip, { backgroundColor: palette.bubble }]} onPress={() => setSheet('date')}>
+          <Ionicons name="calendar-outline" size={13} color={palette.sub} />
+          <Text style={{ fontSize: 12, color: palette.sub, fontWeight: '500' }}>{date === today ? '今天' : date.slice(5)}</Text>
         </TouchableOpacity>
-        <TouchableOpacity hitSlop={6} onPress={() => setSheet('account')}>
-          <Text style={{ color: palette.sub }}>💳 {account?.name ?? '账户'}</Text>
+        <TouchableOpacity style={[st.metaChip, { backgroundColor: palette.bubble }]} onPress={() => setSheet('account')}>
+          <Ionicons name="card-outline" size={13} color={palette.sub} />
+          <Text style={{ fontSize: 12, color: palette.sub, fontWeight: '500' }}>{account?.name ?? '账户'}</Text>
         </TouchableOpacity>
       </View>
 
-      {/* 类目列表：5个常用 + 「更多分类」入口 */}
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled">
-        <View style={st.clist}>
+      {/* 类目列表：透光磨砂卡片 */}
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={st.clistWrap} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+        <GlassCard radius={22} contentStyle={st.clist}>
           {(() => {
             const visibleSel = listCats.find((c) => c.id === catId);
             const pinned = !visibleSel && catId !== null
@@ -199,38 +231,42 @@ export function TxEditor({ mode, txId, onClose }: {
               : null;
             return pinned ? (
               <View style={[st.crow, { borderBottomColor: palette.border }]}>
-                <View style={[st.cic, { backgroundColor: palette.card === '#000000' ? '#1C1C1E' : palette.keyFnBg }]}>
-                  <Text style={{ fontSize: 13 }}>{pinned.icon}</Text>
+                <View style={st.badgeWrap}>
+                  <CategoryBadge icon={pinned.icon} size={30} iconSize={15} tone="primary" />
                 </View>
                 <Text style={[st.cn, { color: palette.text, fontWeight: '700' }]}>{pinned.name}</Text>
-                <Text style={[st.ck, { color: palette.primary }]}>✓</Text>
+                <Ionicons name="checkmark" size={18} color={palette.primary} />
               </View>
             ) : null;
           })()}
           {listCats.map((c) => {
             const on = catId === c.id;
             return (
-              <TouchableOpacity key={c.id} style={[st.crow, { borderBottomColor: palette.border }]} onPress={() => { setCatId(c.id); setInputMode('amount'); }}>
-                <View style={[st.cic, { backgroundColor: palette.card === '#000000' ? '#1C1C1E' : palette.keyFnBg }]}>
-                  <Text style={{ fontSize: 13 }}>{c.icon}</Text>
+              <TouchableOpacity
+                key={c.id}
+                style={[st.crow, { borderBottomColor: palette.border }]}
+                onPress={() => { setCatId(c.id); setInputMode('amount'); }}
+              >
+                <View style={st.badgeWrap}>
+                  <CategoryBadge icon={c.icon} size={30} iconSize={15} tone={on ? 'primary' : 'default'} />
                 </View>
-                <Text style={[st.cn, { color: palette.text }, on && { fontWeight: '700' }]}>{c.name}</Text>
-                {on && <Text style={[st.ck, { color: palette.primary }]}>✓</Text>}
+                <Text style={[st.cn, { color: palette.text }, on && { fontWeight: '700', color: palette.primary }]}>{c.name}</Text>
+                {on && <Ionicons name="checkmark" size={18} color={palette.primary} />}
               </TouchableOpacity>
             );
           })}
           <TouchableOpacity style={[st.crow, { borderBottomWidth: 0 }]} onPress={() => setSheet('other')}>
             <View style={[st.cic, { borderWidth: 1.5, borderStyle: 'dashed', borderColor: palette.primary, backgroundColor: 'transparent' }]}>
-              <Text style={{ fontSize: 13, color: palette.primary }}>＋</Text>
+              <Ionicons name="add" size={16} color={palette.primary} />
             </View>
-            <Text style={[st.cn, { color: palette.primary }]}>更多分类与自定义</Text>
+            <Text style={[st.cn, { color: palette.primary, fontWeight: '600' }]}>更多分类与自定义</Text>
           </TouchableOpacity>
-        </View>
+        </GlassCard>
       </ScrollView>
 
-      {/* 底部：备注输入条 / 浮字键盘 / 编辑删除 */}
+      {/* 底部：备注输入条 / 磨砂数字键盘 / 编辑删除 */}
       {inputMode === 'note' ? (
-        <View style={[st.noteBar, { borderTopColor: palette.border }]}>
+        <GlassCard variant="bar" contentStyle={st.noteBar}>
           <TextInput
             value={note}
             onChangeText={setNote}
@@ -243,27 +279,47 @@ export function TxEditor({ mode, txId, onClose }: {
           <TouchableOpacity style={[st.noteDone, { backgroundColor: palette.primary }]} onPress={() => setInputMode('amount')}>
             <Text style={{ color: palette.onAccent, fontWeight: '700', fontSize: 13 }}>完成</Text>
           </TouchableOpacity>
-        </View>
+        </GlassCard>
       ) : keypadOpen ? (
-        <View style={[st.keypad, { backgroundColor: palette.bg }]}>
+        <GlassCard variant="sheet" radius={28} contentStyle={st.keypad}>
           {keysRows.map((row, ri) => (
             <View key={ri} style={st.krow}>
-              {row.map((k, column) =>
-                k === null ? (
-                  <View key={`spacer-${column}`} style={st.key} />
-                ) : (
-                  <TouchableOpacity key={k.k} style={st.key} onPress={() => press(k.k)}>
-                    <Text style={[st.keyTxt, { color: k.fn ? palette.faint : palette.text }]}>{k.label}</Text>
+              {row.map((k) => {
+                if (k.wide) {
+                  return (
+                    <TouchableOpacity key={k.k} style={st.keyWideTouch} activeOpacity={0.85} onPress={() => press(k.k)}>
+                      <LinearGradient
+                        colors={[palette.gradFrom, palette.gradTo]}
+                        start={{ x: 0, y: 0 }}
+                        end={{ x: 1, y: 1 }}
+                        style={st.keyWide}
+                      >
+                        <Ionicons name="checkmark" size={18} color={palette.onGrad} />
+                        <Text style={[st.keySaveTxt, { color: palette.onGrad }]}>{k.label}</Text>
+                      </LinearGradient>
+                    </TouchableOpacity>
+                  );
+                }
+                return (
+                  <TouchableOpacity
+                    key={k.k}
+                    style={[st.key, { backgroundColor: k.fn ? palette.primarySoft : palette.bubble }]}
+                    activeOpacity={0.65}
+                    onPress={() => press(k.k)}
+                  >
+                    <Text style={[st.keyTxt, { color: k.fn ? palette.primary : palette.text, fontSize: k.label.length > 1 ? 14 : 21, fontWeight: k.fn ? '700' : '500' }]}>
+                      {k.label}
+                    </Text>
                   </TouchableOpacity>
-                ),
-              )}
+                );
+              })}
             </View>
           ))}
-        </View>
+        </GlassCard>
       ) : (
         <View style={st.editActions}>
           <TouchableOpacity style={[st.ebtn, { borderWidth: 1.5, borderColor: palette.danger, backgroundColor: palette.card }]} onPress={doDelete}>
-            <Text style={{ color: palette.danger, fontSize: 14, fontWeight: '700' }}>🗑 删除这笔</Text>
+            <Text style={{ color: palette.danger, fontSize: 14, fontWeight: '700' }}>删除这笔账单</Text>
           </TouchableOpacity>
         </View>
       )}
@@ -288,13 +344,12 @@ export function TxEditor({ mode, txId, onClose }: {
       <SheetModal visible={sheet === 'account'} onClose={() => setSheet(null)} title="选择账户">
         {accounts.map((a) => (
           <TouchableOpacity key={a.id} style={[st.pickRow, accountId === a.id && { backgroundColor: palette.primarySoft }]} onPress={() => { setAccountId(a.id); setSheet(null); }}>
-            <Text style={{ fontSize: 18 }}>{a.icon}</Text>
+            <CategoryBadge icon={a.icon} size={30} iconSize={15} tone={accountId === a.id ? 'primary' : 'default'} />
             <Text style={{ marginLeft: 10, color: accountId === a.id ? palette.primary : palette.text, fontWeight: accountId === a.id ? '700' : '400' }}>{a.name}</Text>
           </TouchableOpacity>
         ))}
       </SheetModal>
 
-      {/* 新增自定义分类 */}
       {/* 更多分类面板（其他+分项+自定义） */}
       <SheetModal visible={sheet === 'other'} onClose={() => setSheet(null)} title="更多分类">
         <ScrollView style={{ maxHeight: 420 }} keyboardShouldPersistTaps="handled">
@@ -304,13 +359,13 @@ export function TxEditor({ mode, txId, onClose }: {
               style={[st.pickRow, catId === c.id && { backgroundColor: palette.primarySoft }]}
               onPress={() => { setCatId(c.id); setInputMode('amount'); setSheet(null); }}
             >
-              <Text style={{ fontSize: 18 }}>{c.icon}</Text>
+              <CategoryBadge icon={c.icon} size={30} iconSize={15} tone={catId === c.id ? 'primary' : 'default'} />
               <Text style={{ marginLeft: 10, flex: 1, color: catId === c.id ? palette.primary : palette.text, fontWeight: catId === c.id ? '700' : '400' }}>{c.name}</Text>
-              {catId === c.id && <Text style={[st.ck, { color: palette.primary }]}>✓</Text>}
+              {catId === c.id && <Ionicons name="checkmark" size={18} color={palette.primary} />}
             </TouchableOpacity>
           ))}
           <TouchableOpacity style={[st.pickRow]} onPress={() => { setNewName(''); setNewIcon('🏷️'); setSheet('addcat'); }}>
-            <Text style={{ fontSize: 18, color: palette.primary }}>＋</Text>
+            <Ionicons name="add-circle-outline" size={22} color={palette.primary} />
             <Text style={{ marginLeft: 10, color: palette.primary, fontWeight: '700', flex: 1 }}>自定义分类</Text>
           </TouchableOpacity>
         </ScrollView>
@@ -357,32 +412,38 @@ export function TxEditor({ mode, txId, onClose }: {
 }
 
 const st = StyleSheet.create({
-  topbar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingTop: 46, paddingBottom: 8 },
-  cancel: { fontSize: 14.5 },
+  root: { flex: 1, backgroundColor: 'transparent' },
+  topbar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingTop: 48, paddingBottom: 8 },
+  cancel: { fontSize: 14.5, fontWeight: '500' },
   saveTxt: { fontSize: 15, fontWeight: '700' },
-  typeSeg: { flexDirection: 'row', alignItems: 'center' },
-  typeTxt: { fontSize: 15 },
-  flash: { textAlign: 'center', fontSize: 12.5, paddingVertical: 8 },
-  amount: { textAlign: 'center', fontSize: 60, fontWeight: '200', letterSpacing: -1, paddingVertical: 26, fontVariant: ['tabular-nums'] },
-  metaRow: { flexDirection: 'row', justifyContent: 'center', gap: 26, paddingBottom: 14 },
-  clist: { flex: 1, paddingHorizontal: 24 },
-  crow: { flexDirection: 'row', alignItems: 'center', height: 45, borderBottomWidth: StyleSheet.hairlineWidth },
-  cic: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', marginRight: 14 },
-  cn: { flex: 1, fontSize: 15 },
-  ck: { fontSize: 16, fontWeight: '700' },
-  addc: { paddingTop: 12, paddingBottom: 8 },
-  keypad: { paddingHorizontal: 28, paddingBottom: 14 },
-  krow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 6 },
-  key: { width: 62, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 12 },
-  keyTxt: { fontSize: 24, fontWeight: '300' },
-  noteBar: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 20, paddingVertical: 10, borderTopWidth: StyleSheet.hairlineWidth },
+  typeSeg: { flexDirection: 'row', alignItems: 'center', padding: 3, gap: 2 },
+  typeBtn: { paddingHorizontal: 14, paddingVertical: 5, borderRadius: 999 },
+  typeTxt: { fontSize: 14 },
+  flash: { textAlign: 'center', fontSize: 12.5, paddingVertical: 6 },
+  amount: { textAlign: 'center', fontSize: 54, fontWeight: '300', letterSpacing: -1.2, paddingVertical: 18, paddingHorizontal: 20, fontVariant: ['tabular-nums'] },
+  metaRow: { flexDirection: 'row', justifyContent: 'center', gap: 10, paddingBottom: 14, paddingHorizontal: 16 },
+  metaChip: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 11, paddingVertical: 6, borderRadius: 999 },
+  clistWrap: { flexGrow: 1, paddingHorizontal: 18, paddingBottom: 14 },
+  clist: { paddingHorizontal: 14, paddingVertical: 4 },
+  crow: { flexDirection: 'row', alignItems: 'center', height: 46, borderBottomWidth: StyleSheet.hairlineWidth },
+  badgeWrap: { marginRight: 12 },
+  cic: { width: 30, height: 30, borderRadius: 11, alignItems: 'center', justifyContent: 'center', marginRight: 12 },
+  cn: { flex: 1, fontSize: 14.5 },
+  keypad: { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 22, gap: 8 },
+  krow: { flexDirection: 'row', gap: 8 },
+  key: { flex: 1, height: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 15 },
+  keyWideTouch: { flex: 2, borderRadius: 15, overflow: 'hidden' },
+  keyWide: { flex: 1, height: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 15 },
+  keyTxt: { fontVariant: ['tabular-nums'] },
+  keySaveTxt: { fontSize: 15, fontWeight: '700' },
+  noteBar: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 18, paddingVertical: 12 },
   noteInput: { flex: 1, fontSize: 14, paddingVertical: 8 },
   noteDone: { paddingHorizontal: 16, paddingVertical: 9, borderRadius: 20 },
-  editActions: { paddingHorizontal: 20, paddingBottom: 18 },
+  editActions: { paddingHorizontal: 20, paddingBottom: 22 },
   ebtn: { paddingVertical: 13, borderRadius: 16, alignItems: 'center' },
   input: { borderWidth: 1, borderRadius: 11, paddingHorizontal: 13, paddingVertical: 10, fontSize: 14, marginBottom: 10 },
   emojiRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 },
   emojiCell: { width: 38, height: 38, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   primaryBtn: { alignItems: 'center', paddingVertical: 12, borderRadius: 12 },
-  pickRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 12, paddingHorizontal: 6, borderRadius: 10 },
+  pickRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 11, paddingHorizontal: 8, borderRadius: 12 },
 });
