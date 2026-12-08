@@ -67,10 +67,24 @@
 ```bash
 # 环境要求：Node.js 18+，并完成 React Native 安卓环境配置（JDK 17 + Android SDK）
 npm install
-npx expo prebuild -p android        # 生成原生工程
 cd android
-./gradlew.bat assembleRelease       # 产物在 app/build/outputs/apk/release/
+./gradlew.bat assembleDebug         # 本地调试包在 app/build/outputs/apk/debug/
 ```
+
+### Android 发布签名与旧版迁移
+
+正式 APK 使用由维护者保管的发布密钥。EAS 构建可使用 EAS 的 Android 发布凭据。本机 Gradle 构建时，在用户级 `gradle.properties` 或构建环境中提供四项私有配置。环境变量名为 `ORG_GRADLE_PROJECT_` 加上下列配置名。
+
+| 配置 | 值 |
+|---|---|
+| `jizhangReleaseStoreFile` | 发布密钥库绝对路径 |
+| `jizhangReleaseStorePassword` | 密钥库密码 |
+| `jizhangReleaseKeyAlias` | 发布密钥别名 |
+| `jizhangReleaseKeyPassword` | 发布密钥密码 |
+
+配置后运行 `./gradlew.bat assembleRelease`，用 Android SDK 的 `apksigner verify --print-certs` 核对安装包证书与维护者保存的发布证书指纹。没有提供本机签名配置时，Gradle 的 Release 产物需要另行签名。发布密钥库和密码应保存在仓库之外。
+
+v1.0.11 及以前的 GitHub 安装包沿用了调试签名。首次切换到新证书前，应先在目标 Android 版本测试签名迁移。需要重装时，先用旧版的「我的 → 备份与恢复」把账本导出到应用之外，并确认备份文件可读。安装新签名 APK 后，在「我的 → 备份与恢复」导入，再核对账单数量、金额和周期规则。发布时应在更新说明里明确需要先导出备份，确保用户在卸载旧版前能保存账本。
 
 开发调试：
 

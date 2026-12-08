@@ -10,10 +10,6 @@ export function getDb(): SQLite.SQLiteDatabase {
   return db;
 }
 
-export function setDb(instance: SQLite.SQLiteDatabase | null): void {
-  db = instance;
-}
-
 export function initDb(): SQLite.SQLiteDatabase {
   const d = getDb();
   d.execSync(`

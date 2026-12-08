@@ -7,7 +7,7 @@ import Constants from 'expo-constants';
 import { useApp } from '../state/AppStore';
 import { countTx, countDistinctDays, getMeta, setMeta } from '../db/repo';
 import { CLASSIC_THEME_NAMES, EDITORIAL_THEME_NAMES, THEME_COLORS } from '../theme/themes';
-import { backupCount, exportCsv, restoreFrom, shareBackup, getBackupDirUri, setBackupDirUri } from '../db/files';
+import { backupCount, canUndoRestore, exportCsv, restoreFrom, shareBackup, getBackupDirUri, setBackupDirUri, undoRestore } from '../db/files';
 import * as LegacyFS from 'expo-file-system/legacy';
 import { setDailyReminder } from '../logic/reminder';
 import { dbFile } from '../db/database';
@@ -76,6 +76,23 @@ export function MineScreen({ onOpen, onCheckUpdate }: { onOpen: (page: 'catManag
     const r = await restoreFrom(uri);
     if (r.ok) bump();
     setMsg(r.msg);
+  }
+
+  function pickRestore() {
+    if (!canUndoRestore()) {
+      void doRestore();
+      return;
+    }
+    Alert.alert('恢复账本', '可以导入备份文件，也可以恢复上次操作前的账本。', [
+      { text: '取消', style: 'cancel' },
+      { text: '从文件恢复', onPress: () => { void doRestore(); } },
+      { text: '撤销上次恢复', onPress: () => {
+        void undoRestore().then((r) => {
+          if (r.ok) bump();
+          setMsg(r.ok ? '已恢复上次操作前的账本' : r.msg);
+        });
+      } },
+    ]);
   }
 
   function showAbout() {
@@ -240,7 +257,7 @@ export function MineScreen({ onOpen, onCheckUpdate }: { onOpen: (page: 'catManag
           <Row icon="cloud-done-outline" label="备份与恢复" palette={palette} last onPress={() => {
             backupAlert({
               onBackup: async () => { const r = await shareBackup(); setMsg(r.msg); },
-              onRestore: doRestore,
+              onRestore: pickRestore,
             });
           }} />
         </Group>
@@ -281,7 +298,7 @@ function AlertAbout(dbPath: string) {
 }
 
 function backupAlert({ onBackup, onRestore }: { onBackup: () => void; onRestore: () => void }) {
-  Alert.alert('备份与恢复', '备份会把数据库文件复制一份并可分享保存；恢复会用备份文件覆盖当前数据。', [
+  Alert.alert('备份与恢复', '备份可以导出到文件。恢复前会检查备份，并保留一份原账本供撤销。', [
     { text: '取消', style: 'cancel' },
     { text: '从备份恢复', onPress: onRestore },
     { text: '备份到文件', onPress: onBackup },

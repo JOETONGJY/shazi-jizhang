@@ -83,9 +83,11 @@ export function RecurrenceScreen({ onClose }: { onClose: () => void }) {
       ) : (
         <ScrollView contentContainerStyle={{ paddingBottom: 30 }}>
           {rules.map((r) => {
-            const nextDesc = r.active
-              ? (r.lastGenerated && r.lastGenerated >= todayStr() ? '今天已入账' : `打开App自动入账 · ${freqLabel(r.freq, r.day)}`)
-              : '已停用';
+            const nextDesc = r.missingReference
+              ? '原分类或账户已删除，请重新添加规则'
+              : r.active
+                ? (r.lastGenerated && r.lastGenerated >= todayStr() ? '今天已入账' : `打开App自动入账 · ${freqLabel(r.freq, r.day)}`)
+                : '已停用';
             return (
               <View key={r.id} style={[st.card, { backgroundColor: palette.card }]}>
                 <View style={{ flexDirection: 'row', alignItems: 'center' }}>
@@ -104,11 +106,13 @@ export function RecurrenceScreen({ onClose }: { onClose: () => void }) {
                 </View>
                 <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 10, gap: 10 }}>
                   <Text style={{ fontSize: 11, color: palette.faint, flex: 1 }}>{nextDesc}</Text>
-                  <TouchableOpacity style={[st.chip, { borderColor: palette.border }]} onPress={() => toggleActive(r.id, !r.active)}>
-                    <Text style={{ fontSize: 11, color: r.active ? palette.faint : palette.primary }}>
-                      {r.active ? '停用' : '启用'}
-                    </Text>
-                  </TouchableOpacity>
+                  {!r.missingReference && (
+                    <TouchableOpacity style={[st.chip, { borderColor: palette.border }]} onPress={() => toggleActive(r.id, !r.active)}>
+                      <Text style={{ fontSize: 11, color: r.active ? palette.faint : palette.primary }}>
+                        {r.active ? '停用' : '启用'}
+                      </Text>
+                    </TouchableOpacity>
+                  )}
                   <TouchableOpacity style={[st.chip, { borderColor: palette.danger }]} onPress={() => del(r.id)}>
                     <Text style={{ fontSize: 11, color: palette.danger }}>删除</Text>
                   </TouchableOpacity>

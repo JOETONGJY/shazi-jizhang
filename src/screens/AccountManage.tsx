@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useApp } from '../state/AppStore';
-import { accountInUse, addAccount, listAccounts, setAccountHidden } from '../db/repo';
+import { accountInUse, addAccount, deleteAccount, listAccounts, setAccountHidden } from '../db/repo';
 import { IconBubble, SheetModal } from '../components/ui';
 
 const ICONS = ['💵', '💳', '💚', '💙', '🏦', '🪙', '🎫', '🧧'];
@@ -40,9 +40,8 @@ export function AccountManage({ onClose }: { onClose: () => void }) {
     Alert.alert('删除账户？', '', [
       { text: '取消', style: 'cancel' },
       { text: '删除', style: 'destructive', onPress: () => {
-        // 账户没有账单时直接删除
-        const { getDb } = require('../db/database') as typeof import('../db/database');
-        getDb().runSync('DELETE FROM accounts WHERE id = ?', id);
+        const result = deleteAccount(id);
+        if (!result.ok) { Alert.alert('无法删除', result.msg); return; }
         bump();
       } },
     ]);

@@ -1,7 +1,7 @@
 import type { Account, Category, NewTx, TxType, TxWithNames } from '../types';
 import { getDb } from './database';
 import { monthRange } from '../logic/dates';
-import { nextDueDate } from '../logic/recurrence';
+import { generatePendingRecurrences } from './recurringEntries';
 import { round2 } from '../logic/stats';
 
 /* ---------------- 分类 ---------------- */
@@ -49,6 +49,9 @@ export function deleteCategory(id: number): { ok: boolean; msg?: string } {
   if (!cat) return { ok: false, msg: '分类不存在' };
   if (!cat.isCustom) return { ok: false, msg: '内置分类不能删除' };
   if (categoryInUse(id)) return { ok: false, msg: '该分类已有账单，不能删除' };
+  if (getDb().getFirstSync('SELECT 1 FROM recurrences WHERE category_id = ?', id)) {
+    return { ok: false, msg: '请先删除使用该分类的周期规则' };
+  }
   getDb().runSync('DELETE FROM categories WHERE id = ?', id);
   return { ok: true };
 }
@@ -89,6 +92,16 @@ export function setAccountHidden(id: number, hidden: boolean): void {
 export function accountInUse(id: number): boolean {
   const r = getDb().getAllSync<{ c: number }>('SELECT COUNT(*) AS c FROM transactions WHERE account_id = ?', id)[0];
   return !!r && r.c > 0;
+}
+
+export function deleteAccount(id: number): { ok: boolean; msg?: string } {
+  if (accountInUse(id)) return { ok: false, msg: '该账户已有账单' };
+  const db = getDb();
+  if (db.getFirstSync('SELECT 1 FROM recurrences WHERE account_id = ?', id)) {
+    return { ok: false, msg: '请先删除使用该账户的周期规则' };
+  }
+  db.runSync('DELETE FROM accounts WHERE id = ?', id);
+  return { ok: true };
 }
 
 /* ---------------- 账单 ---------------- */
@@ -244,6 +257,7 @@ export interface Recurrence {
   startDate: string;
   active: boolean;
   lastGenerated: string | null;
+  missingReference: boolean;
 }
 
 function rowToRecurrence(r: any): Recurrence {
@@ -252,11 +266,18 @@ function rowToRecurrence(r: any): Recurrence {
     categoryId: r.category_id, accountId: r.account_id,
     freq: r.freq, day: r.day, note: r.note,
     startDate: r.start_date, active: r.active === 1, lastGenerated: r.last_generated,
+    missingReference: r.missing_reference === 1,
   };
 }
 
 export function listRecurrences(): Recurrence[] {
-  return getDb().getAllSync<any>('SELECT * FROM recurrences ORDER BY id DESC').map(rowToRecurrence);
+  return getDb().getAllSync<any>(`
+    SELECT r.*, (c.id IS NULL OR a.id IS NULL) AS missing_reference
+    FROM recurrences r
+    LEFT JOIN categories c ON c.id = r.category_id
+    LEFT JOIN accounts a ON a.id = r.account_id
+    ORDER BY r.id DESC
+  `).map(rowToRecurrence);
 }
 
 export interface NewRecurrence {
@@ -284,7 +305,7 @@ export function deleteRecurrence(id: number): void {
 }
 
 export function setRecurrenceActive(id: number, active: boolean): void {
-  getDb().runSync('UPDATE recurrences SET active = ?, last_generated = NULL WHERE id = ?', active ? 1 : 0, id);
+  getDb().runSync('UPDATE recurrences SET active = ? WHERE id = ?', active ? 1 : 0, id);
 }
 
 /**
@@ -292,39 +313,7 @@ export function setRecurrenceActive(id: number, active: boolean): void {
  * 返回生成的笔数。
  */
 export function generateDueRecurrences(todayStr: string): number {
-  const rules = getDb().getAllSync<any>('SELECT * FROM recurrences WHERE active = 1');
-  let created = 0;
-  for (const r of rules) {
-    const last = r.last_generated ?? null;
-    if (last && last >= todayStr) continue; // 已生成到今天
-    // 起算点：从未生成过则从 start_date 的前一天开始找
-    let cursor = last ?? prevDay(r.start_date);
-    if (cursor >= todayStr) continue;
-    let guard = 0;
-    let next = nextDueDate(r.freq as 'monthly' | 'weekly', r.day, cursor);
-    const now = new Date();
-    while (next <= todayStr && guard < 500) {
-      // 停用前的旧账单也照记（规则的 active 只影响未来）
-      getDb().runSync(
-        'INSERT INTO transactions (type, amount, category_id, account_id, date, note, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-        r.type, r.amount, r.category_id, r.account_id, next, r.note, now.toISOString(), now.toISOString(),
-      );
-      created++;
-      cursor = next;
-      next = nextDueDate(r.freq as 'monthly' | 'weekly', r.day, cursor);
-      guard++;
-    }
-    // last_generated 更新到“已处理到的日期”与今天中较小者
-    const doneUpTo = next <= todayStr ? next : cursor;
-    getDb().runSync('UPDATE recurrences SET last_generated = ? WHERE id = ?', doneUpTo < todayStr ? doneUpTo : todayStr, r.id);
-  }
-  return created;
-}
-
-function prevDay(dateStr: string): string {
-  const [y, m, d] = dateStr.split('-').map(Number);
-  const dt = new Date(y, m - 1, d - 1);
-  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+  return generatePendingRecurrences(getDb(), todayStr);
 }
 
 /* ---------------- meta ---------------- */

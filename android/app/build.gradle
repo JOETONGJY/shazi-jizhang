@@ -81,6 +81,18 @@ def enableMinifyInReleaseBuilds = (findProperty('android.enableMinifyInReleaseBu
  */
 def jscFlavor = 'io.github.react-native-community:jsc-android:2026004.+'
 
+def releaseSigning = ['StoreFile', 'StorePassword', 'KeyAlias', 'KeyPassword'].collectEntries { field ->
+    [(field): providers.gradleProperty("jizhangRelease${field}").orNull]
+}
+def hasReleaseSigning = releaseSigning.values().any { it != null }
+if (hasReleaseSigning && releaseSigning.values().any { !it }) {
+    throw new GradleException('Set all four jizhangRelease signing properties to sign a release.')
+}
+if (hasReleaseSigning && (releaseSigning.KeyAlias.equalsIgnoreCase('androiddebugkey') ||
+        rootProject.file(releaseSigning.StoreFile).canonicalFile == file('debug.keystore').canonicalFile)) {
+    throw new GradleException('Release builds require a private release key.')
+}
+
 android {
     ndkVersion rootProject.ext.ndkVersion
 
@@ -92,7 +104,7 @@ android {
         applicationId 'com.anonymous.jizhang'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 11
+        versionCode 12
         // versionName 自动取自 app.json 的 expo.version，升版本只需改 app.json
         versionName new groovy.json.JsonSlurper().parseText(file('../../app.json').text).expo.version
 
@@ -114,15 +126,21 @@ android {
             keyAlias 'androiddebugkey'
             keyPassword 'android'
         }
+        if (hasReleaseSigning) {
+            release {
+                storeFile rootProject.file(releaseSigning.StoreFile)
+                storePassword releaseSigning.StorePassword
+                keyAlias releaseSigning.KeyAlias
+                keyPassword releaseSigning.KeyPassword
+            }
+        }
     }
     buildTypes {
         debug {
             signingConfig signingConfigs.debug
         }
         release {
-            // Caution! In production, you need to generate your own keystore file.
-            // see https://reactnative.dev/docs/signed-apk-android.
-            signingConfig signingConfigs.debug
+            if (hasReleaseSigning) signingConfig signingConfigs.release
             def enableShrinkResources = findProperty('android.enableShrinkResourcesInReleaseBuilds') ?: 'false'
             shrinkResources enableShrinkResources.toBoolean()
             minifyEnabled enableMinifyInReleaseBuilds
