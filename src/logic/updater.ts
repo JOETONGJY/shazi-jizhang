@@ -1,7 +1,7 @@
 import Constants from 'expo-constants';
 import { supportedCpuArchitectures } from 'expo-device';
 import { Platform } from 'react-native';
-import { resolveAndroidUpdate, type ApkRelease, type UpdateInfo } from './updatePackages';
+import { fetchRelease, resolveAndroidUpdate, type UpdateInfo } from './updatePackages';
 
 export { isNewer, type UpdateInfo } from './updatePackages';
 
@@ -20,22 +20,11 @@ export function currentVersion(): string {
   return Constants.expoConfig?.version ?? '0.0.0';
 }
 
-async function fetchRelease(tag?: string): Promise<ApkRelease | null> {
-  const abort = new AbortController();
-  const timer = setTimeout(() => abort.abort(), tag ? PACKAGE_LOOKUP_TIMEOUT_MS : CHECK_TIMEOUT_MS);
-  const path = tag ? `tags/${encodeURIComponent(tag)}` : 'latest';
-  try {
-    const res = await fetch(`https://api.github.com/repos/${REPO}/releases/${path}`, {
-      headers: { Accept: 'application/vnd.github+json' },
-      signal: abort.signal,
-    });
-    return res.ok ? await res.json() : null;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 export async function checkForUpdate(): Promise<UpdateInfo | null> {
   const architectures = Platform.OS === 'android' ? supportedCpuArchitectures : null;
-  return resolveAndroidUpdate(currentVersion(), architectures, fetchRelease);
+  return resolveAndroidUpdate(currentVersion(), architectures, (tag) => {
+    const path = tag ? `tags/${encodeURIComponent(tag)}` : 'latest';
+    const timeout = tag ? PACKAGE_LOOKUP_TIMEOUT_MS : CHECK_TIMEOUT_MS;
+    return fetchRelease(`https://api.github.com/repos/${REPO}/releases/${path}`, timeout);
+  });
 }

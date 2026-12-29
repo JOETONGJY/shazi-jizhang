@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sumByCategory, groupByDay, monthlyTrend, monthTotals, fmtMoney } from './stats';
+import { budgetProgress, budgetSpendingByCategory, sumByCategory, groupByDay, monthlyTrend, monthTotals, fmtMoney } from './stats';
 import type { TxWithNames } from '../types';
 
 const catMap = new Map([
@@ -51,6 +51,34 @@ test('sumByCategory 过滤收入', () => {
 test('monthTotals', () => {
   const t = monthTotals([tx({ amount: 10 }), tx({ type: 'income', amount: 100 }), tx({ amount: 5.5 })]);
   assert.deepEqual(t, { expense: 15.5, income: 100 });
+});
+
+test('大类预算合计各分项、直接支出，排除收入与其他分类', () => {
+  const categories = [
+    { id: 6, parentId: null },
+    { id: 7, parentId: 6 },
+    { id: 8, parentId: 6 },
+    { id: 1, parentId: null },
+  ];
+  const bills = [
+    tx({ categoryId: 7, amount: 60, accountId: 1 }),
+    tx({ categoryId: 8, amount: 70, accountId: 2 }),
+    tx({ categoryId: 1, amount: 5 }),
+    tx({ categoryId: 7, amount: 20, type: 'income' }),
+  ];
+  const totals = budgetSpendingByCategory(bills, categories);
+  assert.deepEqual([...totals], [[6, 130], [1, 5]]);
+  bills.push(tx({ categoryId: 6, amount: 0.31 }));
+  assert.equal(budgetSpendingByCategory(bills, categories).get(6), 130.31);
+});
+
+test('超支按实际比例展示，圆环最多一圈，剩余不为负', () => {
+  assert.deepEqual(budgetProgress(100, 130), {
+    spent: 130, remaining: 0, over: true, progress: 1, percent: 130,
+  });
+  assert.equal(budgetProgress(100, 100).over, false);
+  assert.equal(budgetProgress(100, 99.99).remaining, 0.01);
+  assert.equal(budgetProgress(0, 100).progress, 0);
 });
 
 test('groupByDay 日期倒序分组', () => {

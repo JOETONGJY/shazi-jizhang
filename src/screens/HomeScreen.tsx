@@ -3,7 +3,7 @@ import { BackHandler, ScrollView, StyleSheet, Text, TouchableOpacity, View } fro
 import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '../state/AppStore';
 import { listTxByMonth, categoryFilterIds, topCategories, listAccounts, listTxAll, countTx, getTotalBudget, monthSums, listRecordMonths } from '../db/repo';
-import { fmtMoney, round2, computeStreak, monthTotals } from '../logic/stats';
+import { budgetProgress, fmtMoney, round2, computeStreak, monthTotals } from '../logic/stats';
 import { addMonths, dayLabel, monthLabel, monthRange, todayStr } from '../logic/dates';
 import { ActivityRings } from '../components/ActivityRings';
 import { GlassCard } from '../components/GlassCard';
@@ -66,10 +66,14 @@ export function HomeScreen({ onEdit, onAdd }: { onEdit: (id: number) => void; on
   const dayNum = Number(today.slice(8));
   const elapsed = isCurrent ? dayNum : days;
   const dailyAvg = elapsed > 0 ? round2(sums.expense / elapsed) : 0;
-  const totalBudget = useMemo(() => getTotalBudget(), [revision]);
+  // 筛选只影响明细和顶部小计，预算始终使用所选月份的全部支出。
+  const { totalBudget, budget } = useMemo(() => {
+    const limit = getTotalBudget();
+    return { totalBudget: limit, budget: budgetProgress(limit, monthSums(month).expense) };
+  }, [month, revision]);
   // 有预算：外环=预算消耗；无预算：外环=支出占收入比
   const outerPct = totalBudget > 0
-    ? Math.min(sums.expense / totalBudget, 1)
+    ? budget.progress
     : sums.income > 0 ? sums.expense / sums.income : sums.expense > 0 ? 1 : 0;
   const [ringSpend, ringTime, ringSave] = palette.rings;
   const rings = [
@@ -77,8 +81,6 @@ export function HomeScreen({ onEdit, onAdd }: { onEdit: (id: number) => void; on
     { pct: days > 0 ? elapsed / days : 0, color: ringTime },
     { pct: sums.income > 0 ? Math.max(balance, 0) / sums.income : 0, color: ringSave },
   ];
-  const overBudget = totalBudget > 0 && sums.expense > totalBudget;
-  const totalSpentPct = totalBudget > 0 ? Math.round((sums.expense / totalBudget) * 100) : 0;
   const prevSums = monthSums(addMonths(month, -1));
   const changePct = prevSums.expense > 0 ? Math.round(((sums.expense - prevSums.expense) / prevSums.expense) * 100) : null;
   const changePctText = changePct !== null ? `${changePct >= 0 ? '+' : ''}${changePct}%` : '—';
@@ -116,7 +118,9 @@ export function HomeScreen({ onEdit, onAdd }: { onEdit: (id: number) => void; on
             </Text>
           </View>
 
-          <Text style={[st.hhK, { color: palette.sub }]}>本月支出</Text>
+          <Text style={[st.hhK, { color: palette.sub }]}>
+            {filterCatId !== null || filterAccId !== null ? '筛选支出' : '本月支出'}
+          </Text>
           <View style={st.amountRow}>
             <Text style={[st.hhCurrency, { color: palette.sub }]}>¥</Text>
             <Text style={[st.hhBig, { color: palette.text }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>
@@ -143,10 +147,10 @@ export function HomeScreen({ onEdit, onAdd }: { onEdit: (id: number) => void; on
             <Text style={[st.ringTxt, { color: palette.sub }]}>
               {totalBudget > 0 ? (
                 <>
-                  预算 <Text style={{ color: palette.text, fontWeight: '700' }}>¥{fmtMoney(totalBudget)}</Text> · 已用
-                  <Text style={{ color: totalSpentPct >= 100 ? palette.danger : totalSpentPct >= 80 ? palette.warn : palette.primary, fontWeight: '700' }}> {Math.min(Math.round((sums.expense / totalBudget) * 100), 100)}%</Text>
-                  {'\n'}还可花 <Text style={{ color: totalBudget - sums.expense >= 0 ? palette.income : palette.danger, fontWeight: '700' }}>¥{fmtMoney(Math.max(totalBudget - sums.expense, 0))}</Text>
-                  {overBudget && <Text style={{ color: palette.danger, fontWeight: '700' }}> · 已超支</Text>}
+                  月预算 <Text style={{ color: palette.text, fontWeight: '700' }}>¥{fmtMoney(totalBudget)}</Text> · 已用
+                  <Text style={{ color: budget.percent >= 100 ? palette.danger : budget.percent >= 80 ? palette.warn : palette.primary, fontWeight: '700' }}> {budget.percent}%</Text>
+                  {'\n'}还可花 <Text style={{ color: budget.over ? palette.danger : palette.income, fontWeight: '700' }}>¥{fmtMoney(budget.remaining)}</Text>
+                  {budget.over && <Text style={{ color: palette.danger, fontWeight: '700' }}> · 已超支</Text>}
                 </>
               ) : (
                 <>
@@ -395,7 +399,7 @@ export function HomeScreen({ onEdit, onAdd }: { onEdit: (id: number) => void; on
                 <Text style={{ fontSize: 11.5, color: palette.sub, marginTop: 2, lineHeight: 18 }}>
                   这个月的预算花掉了多少。
                   {totalBudget > 0
-                    ? `当前 ¥${fmtMoney(sums.expense)} / ¥${fmtMoney(totalBudget)}（${Math.round(outerPct * 100)}%）`
+                    ? `全月 ¥${fmtMoney(budget.spent)} / ¥${fmtMoney(totalBudget)}（${budget.percent}%）`
                     : `没设预算时按收入算：¥${fmtMoney(sums.expense)} / ¥${fmtMoney(sums.income)}（${Math.round(outerPct * 100)}%）`}
                 </Text>
               </View>

@@ -10,6 +10,7 @@ import { CLASSIC_THEME_NAMES, EDITORIAL_THEME_NAMES, THEME_COLORS } from '../the
 import { backupCount, canUndoRestore, exportCsv, restoreFrom, shareBackup, getBackupDirUri, setBackupDirUri, undoRestore } from '../db/files';
 import * as LegacyFS from 'expo-file-system/legacy';
 import { setDailyReminder } from '../logic/reminder';
+import { UpdateCheckError, type UpdateInfo } from '../logic/updatePackages';
 import { dbFile } from '../db/database';
 import { GlassCard } from '../components/GlassCard';
 import type { SurfaceMode, ThemeName } from '../types';
@@ -22,9 +23,10 @@ const SURFACE_OPTIONS: { key: SurfaceMode; label: string }[] = [
   { key: 'flat', label: '纯色极简' },
 ];
 
-export function MineScreen({ onOpen, onCheckUpdate }: { onOpen: (page: 'catManage' | 'accountManage' | 'budget' | 'recurrence') => void; onCheckUpdate: () => Promise<'latest' | 'available'> }) {
+export function MineScreen({ onOpen, onCheckUpdate }: { onOpen: (page: 'catManage' | 'accountManage' | 'budget' | 'recurrence') => void; onCheckUpdate: () => Promise<UpdateInfo | null> }) {
   const { palette, revision, themeName, dark, surface, setThemeName, setDark, setSurface, bump } = useApp();
   const [msg, setMsg] = useState('');
+  const [updateStatus, setUpdateStatus] = useState('');
   const txCount = useMemo(() => countTx(), [revision]);
   const days = useMemo(() => countDistinctDays(), [revision]);
   const backups = useMemo(() => backupCount(), [revision]);
@@ -274,10 +276,20 @@ export function MineScreen({ onOpen, onCheckUpdate }: { onOpen: (page: 'catManag
           </Row>
           <Row icon="lock-closed-outline" label="应用锁" palette={palette} p1 />
           <Row icon="arrow-up-circle-outline" label="检查更新" palette={palette} last onPress={async () => {
-            setMsg('正在检查更新…');
-            const r = await onCheckUpdate();
-            setMsg(r === 'available' ? '发现新版本，请在弹窗中更新' : '当前已是最新版本');
-          }} />
+            setUpdateStatus('正在检查…');
+            try {
+              const update = await onCheckUpdate();
+              setUpdateStatus(update ? `发现新版本 v${update.version}` : '当前已是最新版本');
+            } catch (error) {
+              setUpdateStatus(error instanceof UpdateCheckError ? error.message : '检查更新失败，请稍后重试');
+            }
+          }}>
+            {updateStatus ? (
+              <Text style={{ maxWidth: '60%', fontSize: 12, color: palette.sub, textAlign: 'right' }}>
+                {updateStatus}
+              </Text>
+            ) : null}
+          </Row>
         </Group>
 
         <View style={st.trust}>

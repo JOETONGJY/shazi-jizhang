@@ -73,18 +73,42 @@ cd android
 
 ### Android 发布签名与旧版迁移
 
-正式 APK 使用由维护者保管的发布密钥。EAS 构建可使用 EAS 的 Android 发布凭据。本机 Gradle 构建时，在用户级 `gradle.properties` 或构建环境中提供四项私有配置。环境变量名为 `ORG_GRADLE_PROJECT_` 加上下列配置名。
+v1.0.12 及以前的 GitHub 安装包使用了仓库中的调试证书。后续 GitHub APK 使用 [Android 签名轮换](https://developer.android.com/tools/apksigner) 保留覆盖升级能力。Android 13 及以上通过 v3.1 识别新的正式证书。Android 7 至 12L 仍信任原调试证书，旧密钥公开的风险在这些系统上仍然存在。
 
-| 配置 | 值 |
-|---|---|
-| `jizhangReleaseStoreFile` | 发布密钥库绝对路径 |
-| `jizhangReleaseStorePassword` | 密钥库密码 |
-| `jizhangReleaseKeyAlias` | 发布密钥别名 |
-| `jizhangReleaseKeyPassword` | 发布密钥密码 |
+维护者使用 PowerShell 7、JDK 17 和 Android SDK Build Tools 36.0.0。在项目根目录运行以下命令。构建环境应关闭 Gradle 的直接签名配置（`jizhangRelease*`），以生成供轮换脚本处理的未签名 APK。
 
-配置后运行 `./gradlew.bat assembleRelease`，用 Android SDK 的 `apksigner verify --print-certs` 核对安装包证书与维护者保存的发布证书指纹。没有提供本机签名配置时，Gradle 的 Release 产物需要另行签名。发布密钥库和密码应保存在仓库之外。
+```powershell
+.\android\gradlew.bat -p android :app:assembleRelease
+if ($LASTEXITCODE -eq 0) { .\scripts\sign-android.ps1 }
+```
 
-v1.0.12 及以前的 GitHub 安装包沿用了调试签名。首次切换到新证书前，应先在目标 Android 版本测试签名迁移。需要重装时，先用旧版的「我的 → 备份与恢复」把账本导出到应用之外，并确认备份文件可读。安装新签名 APK 后，在「我的 → 备份与恢复」导入，再核对账单数量、金额和周期规则。发布时应在更新说明里明确需要先导出备份，确保用户在卸载旧版前能保存账本。
+脚本核对包名、版本、轮换证明和两个系统版本区间的证书指纹。五个包全部通过后，从 `android/app/build/outputs/signed/vX.Y.Z/` 发布。升级验收时从旧版覆盖安装，核对原账本笔数、金额、分类和预算。原签名在轮换证明中保留数据迁移和 AndroidX 签名权限继承能力，禁止签名回滚。
+
+密钥目录默认为 `%USERPROFILE%\.android\shazi-jizhang`。其中 `release.p12` 保存别名为 `shazi-release` 的私钥，`androidx.lineage` 保存轮换证明。Windows 的 `password.dpapi` 只适用于原用户环境。换机前应将密钥库用独立密码加密导出，与轮换证明一起离线保管。新环境可通过 `-KeyDirectory` 指定目录，脚本会在缺少本机加密凭据时提示输入密码。
+
+在原 Windows 账号下，可使用下列命令导出可迁移的加密副本。选择仓库外的空目录，并将备份密码与密钥库分开保存。
+
+```powershell
+$keys = Join-Path $env:USERPROFILE '.android/shazi-jizhang'
+$offline = Read-Host '离线备份目录的完整路径'
+if (!(Test-Path -LiteralPath $offline -PathType Container) -or (Get-ChildItem -LiteralPath $offline -Force)) {
+    throw '请选择已创建的空目录'
+}
+try {
+    $original = Get-Content (Join-Path $keys 'password.dpapi') -Raw | ConvertTo-SecureString
+    $backup = Read-Host '为备份设置独立的强密码' -AsSecureString
+    $env:SHAZI_SOURCE_PASS = [Net.NetworkCredential]::new('', $original).Password
+    $env:SHAZI_BACKUP_PASS = [Net.NetworkCredential]::new('', $backup).Password
+    & "$env:JAVA_HOME/bin/keytool.exe" -importkeystore -srcalias shazi-release `
+        -srckeystore (Join-Path $keys 'release.p12') -srcstorepass:env SHAZI_SOURCE_PASS `
+        -destkeystore (Join-Path $offline 'release.p12') -deststoretype PKCS12 `
+        -deststorepass:env SHAZI_BACKUP_PASS -destkeypass:env SHAZI_BACKUP_PASS
+    if ($LASTEXITCODE -ne 0) { throw '导出密钥失败' }
+    Copy-Item -LiteralPath (Join-Path $keys 'androidx.lineage') -Destination $offline
+} finally {
+    Remove-Item Env:SHAZI_SOURCE_PASS,Env:SHAZI_BACKUP_PASS -ErrorAction SilentlyContinue
+}
+```
 
 ### GitHub Android 分包发布
 

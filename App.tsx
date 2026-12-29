@@ -75,33 +75,30 @@ function Shell() {
   const splashOpacity = useRef(new Animated.Value(1)).current;
   const sysDark = useColorScheme() === 'dark';
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
-  const updateChecking = useRef(false);
+  const pendingUpdate = useRef<Promise<UpdateInfo | null> | null>(null);
 
-  const doCheckUpdate = React.useCallback(async (force = false): Promise<'latest' | 'available'> => {
-    if (updateChecking.current) return 'latest';
-    // 自动检查节流：6小时内只查一次（手动检查不受限）
-    if (!force) {
-      const last = Number(getMeta('last_update_check', '0')) || 0;
-      if (Date.now() - last < 6 * 60 * 60 * 1000) return 'latest';
+  const doCheckUpdate = React.useCallback(() => {
+    // 手动检查与启动检查重叠时，共用一次请求及其结果。
+    if (!pendingUpdate.current) {
+      pendingUpdate.current = checkForUpdate().then((info) => {
+        if (info) setUpdateInfo(info);
+        setMeta('last_update_check', String(Date.now()));
+        return info;
+      }).finally(() => {
+        pendingUpdate.current = null;
+      });
     }
-    updateChecking.current = true;
-    let info: UpdateInfo | null = null;
-    try {
-      info = await checkForUpdate();
-      setMeta('last_update_check', String(Date.now())); // 只在成功拿到响应后计节流，失败下次启动重查
-    } catch {
-      // 网络失败：自动检查静默，不记节流时间
-    } finally {
-      updateChecking.current = false;
-    }
-    if (info) { setUpdateInfo(info); return 'available'; }
-    return 'latest';
+    return pendingUpdate.current;
   }, []);
 
   // 数据就绪后2.5秒静默检查更新（发现新版本弹窗）
   useEffect(() => {
     if (!ready) return;
-    const t = setTimeout(() => { void doCheckUpdate(); }, 2500);
+    const t = setTimeout(() => {
+      const last = Number(getMeta('last_update_check', '0')) || 0;
+      if (Date.now() - last < 6 * 60 * 60 * 1000) return;
+      void doCheckUpdate().catch(() => {}); // 自动检查失败静默处理，不记录成功时间
+    }, 2500);
     return () => clearTimeout(t);
   }, [ready, doCheckUpdate]);
 
@@ -179,7 +176,7 @@ function Shell() {
         <View style={{ flex: 1 }}>
           {tab === 'home' && <HomeScreen onEdit={(id) => setOverlay({ kind: 'edit', id })} onAdd={() => setOverlay({ kind: 'record' })} />}
           {tab === 'stats' && <StatsScreen />}
-          {tab === 'mine' && <MineScreen onOpen={(p) => setOverlay({ kind: p })} onCheckUpdate={() => doCheckUpdate(true)} />}
+          {tab === 'mine' && <MineScreen onOpen={(p) => setOverlay({ kind: p })} onCheckUpdate={doCheckUpdate} />}
         </View>
         <TabBar active={tab} onTab={setTab} onAdd={() => setOverlay({ kind: 'record' })} />
       </View>

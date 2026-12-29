@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { resolveAndroidUpdate, type ApkRelease } from './updatePackages';
+import { fetchRelease, resolveAndroidUpdate, UpdateCheckError, type ApkRelease } from './updatePackages';
 
 const tag = 'v1.0.12';
 const packageTag = `${tag}-apks`;
@@ -66,12 +66,49 @@ test('架构未知时直接选通用包，不查询小包页', async () => {
   }
 });
 
-test('缺少通用包时不会误选正式发布页内其他架构的 APK', async () => {
-  const update = await resolveAndroidUpdate('1.0.11', ['arm64-v8a'], async (requestedTag) => {
+test('缺少通用包时提示安装包不可用，不误报已是最新', async () => {
+  await assert.rejects(resolveAndroidUpdate('1.0.11', ['arm64-v8a'], async (requestedTag) => {
     assert.equal(requestedTag, undefined);
     return { ...latest, assets: [armv7] };
+  }), /安装包暂不可用/);
+});
+
+test('主发布页缺失、版本号错误或返回预发布版时报告异常', async () => {
+  for (const release of [null, { ...latest, tag_name: 'unknown' }, packages]) {
+    await assert.rejects(resolveAndroidUpdate('1.0.11', null, async () => release), UpdateCheckError);
+  }
+});
+
+test('主发布页断网、限流、服务错误和无效响应均不能当成查询成功', async (t) => {
+  const request = t.mock.method(globalThis, 'fetch', async () => { throw new TypeError('offline'); });
+  const check = () => resolveAndroidUpdate('1.0.11', null, () => fetchRelease('https://example.invalid', 1000));
+  await assert.rejects(check(), /检查网络/);
+  for (const status of [403, 429]) {
+    request.mock.mockImplementation(async () => new Response('', { status, headers: { 'x-ratelimit-remaining': '0' } }));
+    await assert.rejects(check(), /过于频繁/);
+  }
+  request.mock.mockImplementation(async () => new Response('', { status: 503 }));
+  await assert.rejects(check(), /暂时不可用/);
+  request.mock.mockImplementation(async () => new Response('<html>'));
+  await assert.rejects(check(), /无法读取版本信息/);
+});
+
+test('请求超时单独提示重试', async (t) => {
+  t.mock.method(globalThis, 'fetch', (_url: string, options: RequestInit) =>
+    new Promise((_resolve, reject) => options.signal?.addEventListener('abort', () => reject(new Error('aborted')))));
+  await assert.rejects(fetchRelease('https://example.invalid', 5), /超时/);
+});
+
+test('上一次请求失败后可立即重试，并以服务器的最新响应为准', async (t) => {
+  const request = t.mock.method(globalThis, 'fetch', async () => new Response('', { status: 503 }));
+  const check = () => resolveAndroidUpdate('1.0.12', null, () => fetchRelease('https://example.invalid', 1000));
+  await assert.rejects(check(), /暂时不可用/);
+  request.mock.mockImplementation(async (_url, options) => {
+    assert.equal(new Headers(options?.headers).get('Cache-Control'), 'no-cache');
+    return Response.json(latest);
   });
-  assert.equal(update, null);
+  assert.equal(await check(), null);
+  assert.equal(request.mock.callCount(), 2);
 });
 
 test('已经是最新版本时不查询小包页', async () => {

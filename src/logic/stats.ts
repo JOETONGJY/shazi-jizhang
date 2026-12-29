@@ -1,4 +1,4 @@
-import type { TxType, Tx, TxWithNames } from '../types';
+import type { Category, TxType, Tx, TxWithNames } from '../types';
 
 export function round2(n: number): number {
   return Math.round(n * 100) / 100;
@@ -20,6 +20,33 @@ export function monthTotals(txs: Pick<Tx, 'type' | 'amount'>[]): { expense: numb
     else i += t.amount;
   }
   return { expense: round2(e), income: round2(i) };
+}
+
+/** 分类预算按一级分类计算，一级分类本身与各分项的支出都要计入。 */
+export function budgetSpendingByCategory(
+  txs: Pick<Tx, 'type' | 'amount' | 'categoryId'>[],
+  categories: Pick<Category, 'id' | 'parentId'>[],
+): Map<number, number> {
+  const parentIds = new Map(categories.map((c) => [c.id, c.parentId ?? c.id]));
+  const totals = new Map<number, number>();
+  for (const tx of txs) {
+    if (tx.type !== 'expense') continue;
+    const id = parentIds.get(tx.categoryId) ?? tx.categoryId;
+    totals.set(id, (totals.get(id) ?? 0) + tx.amount);
+  }
+  for (const [id, amount] of totals) totals.set(id, round2(amount));
+  return totals;
+}
+
+export function budgetProgress(limit: number, spent: number) {
+  const ratio = limit > 0 ? spent / limit : 0;
+  return {
+    spent,
+    remaining: Math.max(0, round2(limit - spent)),
+    over: limit > 0 && spent > limit,
+    progress: Math.min(ratio, 1),
+    percent: Math.round(ratio * 100),
+  };
 }
 
 export interface CatSum {

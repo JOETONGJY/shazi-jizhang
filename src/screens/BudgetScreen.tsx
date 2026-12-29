@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useApp } from '../state/AppStore';
-import { getCategoryBudgets, getTotalBudget, listTxByMonth, setCategoryBudget, setTotalBudget, topCategories, categoryFilterIds, categoryMap, monthSums } from '../db/repo';
-import { fmtMoney, sumByCategory } from '../logic/stats';
+import { getCategoryBudgets, getTotalBudget, listCategories, listTxByMonth, setCategoryBudget, setTotalBudget } from '../db/repo';
+import { budgetProgress, budgetSpendingByCategory, fmtMoney, monthTotals } from '../logic/stats';
 import { monthLabel, todayStr } from '../logic/dates';
 import { SheetModal } from '../components/ui';
 
@@ -16,22 +16,17 @@ export function BudgetScreen({ onClose }: { onClose: () => void }) {
 
   const totalBudget = useMemo(() => getTotalBudget(), [revision]);
   const catBudgets = useMemo(() => getCategoryBudgets(), [revision]);
-  const cats = useMemo(() => topCategories('expense'), [revision]);
+  const { cats, spentByCat, totalSpent } = useMemo(() => {
+    const categories = listCategories('expense');
+    const monthTx = listTxByMonth(curMonth);
+    return {
+      cats: categories.filter((c) => c.parentId === null),
+      spentByCat: budgetSpendingByCategory(monthTx, categories),
+      totalSpent: monthTotals(monthTx).expense,
+    };
+  }, [curMonth, revision]);
 
-  const monthTx = useMemo(() => listTxByMonth(curMonth), [curMonth, revision]);
-  const catMap = useMemo(() => categoryMap(), [revision]);
-  const spentByCat = useMemo(() => {
-    const m = new Map<number, number>();
-    for (const c of cats) {
-      const s = sumByCategory(listTxByMonth(curMonth, categoryFilterIds(c.id)), catMap, 'expense');
-      m.set(c.id, s[0]?.total ?? 0);
-    }
-    return m;
-  }, [cats, curMonth, revision]);
-
-  const totalSpent = monthSums(curMonth).expense;
-  const totalPct = totalBudget > 0 ? Math.min(Math.round((totalSpent / totalBudget) * 100), 100) : 0;
-  const over = totalBudget > 0 && totalSpent > totalBudget;
+  const { percent: totalPct, over, remaining } = budgetProgress(totalBudget, totalSpent);
 
   function saveAmount() {
     const n = Number(amount.replace(/[^0-9.]/g, ''));
@@ -74,7 +69,7 @@ export function BudgetScreen({ onClose }: { onClose: () => void }) {
               <View style={[st.pbarBg, { backgroundColor: palette.keyFnBg }]}>
                 <View style={{
                   height: 8, borderRadius: 4,
-                  width: `${totalPct}%` as `${number}%`,
+                  width: `${Math.min(totalPct, 100)}%`,
                   backgroundColor: over ? palette.danger : totalPct >= 80 ? palette.warn : palette.primary,
                 }} />
               </View>
@@ -82,7 +77,7 @@ export function BudgetScreen({ onClose }: { onClose: () => void }) {
                 <Text style={{ fontSize: 11, color: over ? palette.danger : palette.sub, fontWeight: '600' }}>
                   已花 ¥{fmtMoney(totalSpent)}（{totalPct}%）{over ? ' · 已超支' : ''}
                 </Text>
-                <Text style={{ fontSize: 11, color: palette.faint }}>剩余 ¥{fmtMoney(Math.max(totalBudget - totalSpent, 0))}</Text>
+                <Text style={{ fontSize: 11, color: palette.faint }}>剩余 ¥{fmtMoney(remaining)}</Text>
               </View>
             </View>
           )}
@@ -94,8 +89,7 @@ export function BudgetScreen({ onClose }: { onClose: () => void }) {
           {cats.map((c) => {
             const budget = catBudgets.get(c.id) ?? 0;
             const spent = spentByCat.get(c.id) ?? 0;
-            const pct = budget > 0 ? Math.min(Math.round((spent / budget) * 100), 100) : 0;
-            const cOver = budget > 0 && spent > budget;
+            const { percent: pct, over: cOver } = budgetProgress(budget, spent);
             return (
               <TouchableOpacity
                 key={c.id}
@@ -109,7 +103,7 @@ export function BudgetScreen({ onClose }: { onClose: () => void }) {
                     {budget > 0 && (
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 3 }}>
                         <View style={[st.pbarBg, { width: 90, height: 5, backgroundColor: palette.keyFnBg }]}>
-                          <View style={{ height: 5, borderRadius: 3, width: `${pct}%` as `${number}%`, backgroundColor: cOver ? palette.danger : palette.primary }} />
+                          <View style={{ height: 5, borderRadius: 3, width: `${Math.min(pct, 100)}%`, backgroundColor: cOver ? palette.danger : palette.primary }} />
                         </View>
                         <Text style={{ fontSize: 10, color: cOver ? palette.danger : palette.faint }}>{pct}%</Text>
                       </View>

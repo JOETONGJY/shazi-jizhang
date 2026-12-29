@@ -18,6 +18,7 @@ android/local.properties
 *.orig.*
 *.jks
 *.keystore
+*.dpapi
 *.p8
 *.p12
 *.key
